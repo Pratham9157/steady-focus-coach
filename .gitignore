@@ -1,0 +1,8 @@
+# personal data: never commit
+steady-local/data/
+# reinstalled by setup.bat
+node_modules/
+steady-local/models/
+*.part
+*.log
+.env

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steady</title>
+<link rel="icon" href="icon.svg">
+<script src="guard.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <div class="logo"><i></i>Steady</div>
+  <nav aria-label="Views">
+    <a href="#today" data-v="today">Today</a>
+    <a href="#coach" data-v="coach">Coach</a>
+    <a href="#break" data-v="break">Break</a>
+    <a href="#progress" data-v="progress">Progress</a>
+  </nav>
+  <label class="sound"><span class="small">Sound</span>
+    <select id="ambient" aria-label="Ambient sound"><option value="">Off</option><option value="rain">Rain</option><option value="brown">Soft noise</option><option value="waves">Ocean waves</option></select>
+  </label>
+  <span class="chip" id="streakChip" title="Day streak">0-day streak</span>
+  <button class="ghost" id="btnSettings">Settings</button>
+</div></header>
+
+<main>
+<!-- TODAY -->
+<section class="view" id="v-today">
+  <div class="hero">
+  <svg class="scene" id="scene" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Your focus garden: the tree grows with today's focus time and a flower blooms for each finished task"></svg>
+  <div class="wrap">
+    <div>
+      <h1 id="greet">Good evening</h1>
+      <p id="dayline">Let's make today count.</p>
+      <p class="thought" id="thought"></p>
+      <div class="rhythm">
+        <button id="btnWake">I'm up</button>
+        <button id="btnSleep">Going to sleep</button>
+        <span class="small" id="rhythmNote"></span>
+      </div>
+      <div class="timer">
+        <div class="ring">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="10"/>
+            <circle id="arc" cx="100" cy="100" r="88" fill="none" stroke="#f4c27a" stroke-width="10" stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="0"/>
+          </svg>
+          <div class="t"><b id="clock">25:00</b><span id="clockMode">Focus</span></div>
+        </div>
+        <div class="ctl">
+          <label class="small" for="curTask">Working on</label>
+          <select id="curTask"></select>
+          <div class="row seg" id="lens" role="group" aria-label="Session length">
+            <button data-m="25" aria-pressed="true">25m</button>
+            <button data-m="50" aria-pressed="false">50m</button>
+            <button data-m="90" aria-pressed="false">90m</button>
+          </div>
+          <div class="row">
+            <button class="pri" id="btnGo">Start focus</button>
+            <button id="btnStop" disabled>Finish</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="cam" aria-label="Camera watch">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+        <h3>Focus watch</h3>
+        <span class="mode" id="camMode">Runs on this PC</span>
+      </div>
+      <div class="vid" id="vidBox"><span id="vidMsg">Turn on the camera and Steady's on-device AI notices whether you're facing your work, looking away, on your phone, getting sleepy or gone, and nudges you if you drift.</span></div>
+      <div class="sig" id="signals"><span data-s="face">Face</span><span data-s="gaze">Facing screen</span><span data-s="eyes">Eyes open</span><span data-s="phone">Phone</span></div>
+      <div class="status" id="camStatus">Camera off</div>
+      <div class="meter" title="Room sound"><i id="noise"></i></div>
+      <div class="status" id="micStatus">Sound check off</div>
+      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btnCam">Turn camera on</button>
+        <button id="btnMicLocal">Sound check on</button>
+        <select id="nudgeAfter" aria-label="Nudge me after" style="width:auto">
+          <option value="20">Nudge after 20 s</option>
+          <option value="45" selected>Nudge after 45 s</option>
+          <option value="90">Nudge after 90 s</option>
+        </select>
+      </div>
+      <div class="small" id="camNote">The camera and microphone are analysed on this PC only. Nothing is recorded or saved, and nothing goes online.</div>
+    </div>
+  </div></div>
+
+  <div class="wrap grid3">
+    <div>
+      <div class="banner" id="setupBanner" hidden>
+        <p>Set your wake-up and bedtime targets and daily focus goal, so Steady can tell you when you're on track.</p>
+        <button class="pri" id="btnSetup">Set my rhythm</button>
+      </div>
+      <h2>Today's tasks</h2>
+      <form class="add" id="addForm">
+        <input id="taskIn" placeholder="Add a task, e.g. Finish chapter 3 of the ML course" autocomplete="off" aria-label="New task">
+        <button class="pri" type="submit">Add</button>
+      </form>
+      <ul class="tasks" id="taskList"></ul>
+      <div id="emptyTasks">
+        <p class="small">No tasks yet. Keep it small: three tasks you can actually finish today beats ten you won't. Some starters:</p>
+        <div class="starters" id="starters"></div>
+      </div>
+      <h2 style="margin-top:32px">Daily habits</h2>
+      <form class="add" id="hbForm">
+        <input id="hbIn" placeholder="Add a habit, e.g. No phone for the first 30 min" autocomplete="off" aria-label="New habit">
+        <button type="submit">Add</button>
+      </form>
+      <div class="habits" id="habits"></div>
+      <div id="hbEmpty" class="starters"></div>
+      <div class="moment close" id="closeDay">
+        <h3>Close the day</h3>
+        <div><span class="small">Mood</span><div class="scale" id="moodS" role="group" aria-label="Mood, 1 to 5"></div></div>
+        <div><span class="small">Energy</span><div class="scale" id="enS" role="group" aria-label="Energy, 1 to 5"></div></div>
+        <label>One line about today <input id="jNote" placeholder="What happened, how it felt" autocomplete="off"></label>
+        <label>Tomorrow's top 3 <span class="small">These become tomorrow's first tasks.</span>
+          <input id="tm1" placeholder="1." autocomplete="off"><input id="tm2" placeholder="2." autocomplete="off"><input id="tm3" placeholder="3." autocomplete="off">
+        </label>
+        <button class="pri" id="btnClose">Save and close the day</button>
+      </div>
+    </div>
+    <div>
+      <h2>Today so far</h2>
+      <div class="stats">
+        <div class="stat hot"><b id="sFocus">0m</b>focused</div>
+        <div class="stat"><b id="sTasks">0</b>tasks done</div>
+        <div class="stat"><b id="sSess">0</b>sessions</div>
+        <div class="stat"><b id="sOnTrack">–</b>on track during focus</div>
+      </div>
+      <div class="moment" id="moment" aria-live="polite">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 id="mTitle">A little moment</h3><button class="ghost" id="mNext">Another</button></div>
+        <p id="mBody"></p>
+        <div id="mUi" class="act"></div>
+      </div>
+      <div class="moment">
+        <h3>Thought parking</h3>
+        <p class="small">A distracting thought mid-focus? Park it here and deal with it on your break. Tap one to let it go.</p>
+        <form class="add" id="parkForm"><input id="parkIn" placeholder="e.g. Reply to that message" autocomplete="off" aria-label="Thought to park"><button type="submit">Park</button></form>
+        <div class="parked" id="parked"></div>
+      </div>
+      <h3 style="margin:24px 0 10px">Small wins</h3>
+      <ul class="feed" id="winFeed"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- COACH -->
+<section class="view" id="v-coach">
+  <div class="wrap coach">
+    <div>
+      <h1>Your coach</h1>
+      <p class="small" id="coachNote">Your coach is an AI model running on this PC. It sees your tasks, focus time, habits and sleep rhythm, and can add tasks for you.</p>
+      <p class="banner" id="coachOff" hidden></p>
+      <div class="log" id="log" aria-live="polite"></div>
+      <form class="compose" id="chatForm">
+        <textarea id="chatIn" placeholder="How's it going? What's in your way?" aria-label="Message to coach"></textarea>
+        <button type="button" class="mic" id="btnMic" aria-pressed="false" title="Speak (transcribed on this PC)">Speak</button>
+        <button class="pri" type="submit" id="btnSend">Send</button>
+      </form>
+      <p class="small" id="micNote"></p>
+      <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px" id="speakWrap"><input type="checkbox" id="speakOn" style="width:22px;min-height:22px"> Read replies aloud</label>
+    </div>
+    <aside class="quick">
+      <h3>Start with</h3>
+      <button data-q="Plan my day now from my data, without asking me questions. Add 3 to 5 focused tasks.">Plan my day</button>
+      <button data-q="I'm procrastinating right now and can't start. Help me get going in the next 2 minutes.">I can't get started</button>
+      <button data-q="Review my day honestly: what went well, where I lost time, and one change for tomorrow.">Review my day</button>
+      <button data-q="Look at my wake and sleep times this week and give me a concrete plan to fix my sleep schedule.">Fix my sleep</button>
+      <button data-q="I just finished something. Help me celebrate it and pick the next step.">Celebrate a win</button>
+    </aside>
+  </div>
+</section>
+
+<!-- BREAK -->
+<section class="view" id="v-break">
+  <div class="bhero"><div class="wrap">
+    <div>
+      <h1>Take a real break</h1>
+      <p>Rest your eyes, move, or feed your mind with something worth it. Steady calls you back when it's over.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
+        <button class="pri" data-b="5">5 min break</button>
+        <button data-b="10">10 min</button>
+        <button data-b="20">20 min</button>
+        <button id="btnBreathe">Breathe with me</button>
+      </div>
+      <p id="breakState" style="font-weight:600;font-size:22px;margin-top:18px"></p>
+    </div>
+    <div class="breath" id="breath"><i id="bball"></i><b id="btext">Ready</b></div>
+  </div></div>
+  <div class="wrap">
+    <div class="cats" id="cats"></div>
+    <div class="fresh">
+      <h2>Ideas for this break</h2>
+      <p class="small">Your on-device coach suggests topics that fit your interests (set in Settings). Each opens a YouTube search in your browser; the suggestion itself never leaves this PC.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <select id="freshLen" style="width:auto" aria-label="Break length"><option value="10">About 10 min</option><option value="20">About 20 min</option><option value="45">A longer listen</option></select>
+        <button class="pri" id="btnFresh">Suggest ideas</button>
+      </div>
+      <ul class="feed" id="freshList" style="margin-top:14px"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- PROGRESS -->
+<section class="view" id="v-progress">
+  <div class="wrap">
+    <div class="phero">
+      <div class="stat hot"><b id="pLevel">1</b>level <span class="small" id="pXp"></span></div>
+      <div class="stat"><b id="pStreak">0</b>day streak</div>
+      <div class="stat"><b id="pWeek">0h</b>focused this week</div>
+      <div class="stat"><b id="pWake">–</b>on-time wake-ups this week</div>
+    </div>
+    <h2>Focus minutes, last 14 days</h2>
+    <div class="bars" id="bars"></div>
+    <div class="xl" id="barsX"></div>
+    <div class="two" style="margin-top:36px">
+      <div>
+        <h2>Sleep rhythm</h2>
+        <p class="small">Blue is asleep, from bedtime to wake-up. The orange line is your target wake time.</p>
+        <div class="rows" id="sleepRows"></div>
+        <h2 style="margin-top:32px">Mood and energy</h2>
+        <p class="small">From your "Close the day" check-ins. Dark is mood, light is energy.</p>
+        <div class="rows" id="moodRows"></div>
+        <h2 style="margin-top:32px">Last 12 weeks</h2>
+        <p class="small">Each square is a day; darker means closer to your focus goal.</p>
+        <div class="heat" id="heat"></div>
+      </div>
+      <div>
+        <h2>Victory wall</h2>
+        <ul class="feed" id="wall"></ul>
+        <button id="btnWeek" style="margin-top:16px">Write my weekly review</button>
+        <div class="review" id="review" hidden></div>
+        <h2 style="margin-top:32px">Badges</h2>
+        <div class="badges" id="badges"></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap" id="saveNote">Loading your data…</div></footer>
+
+<dialog id="dlg">
+  <form id="setForm" method="dialog">
+    <h2>Your rhythm</h2>
+    <label>Wake-up target <input type="time" id="fWake" value="07:00"></label>
+    <label>Bedtime target <input type="time" id="fSleep" value="23:30"></label>
+    <label>Daily focus goal (minutes) <input type="number" id="fGoal" min="15" max="720" step="15" value="180"></label>
+    <label>What you're working towards <input id="fGoals" placeholder="e.g. Land an ML internship, finish DSA sheet"></label>
+    <label>Break interests <input id="fInt" placeholder="e.g. AI agents, startups, philosophy, fitness"></label>
+    <h3>Reminders</h3>
+    <p class="small" style="margin-top:-6px">Desktop notifications while Steady is open.</p>
+    <label class="chk"><input type="checkbox" id="rWake" checked> Wake-up nudge at my wake time</label>
+    <label class="chk"><input type="checkbox" id="rWind" checked> Wind-down 45 min before bedtime</label>
+    <label class="chk"><input type="checkbox" id="rBed" checked> Bedtime: close the day and sleep</label>
+    <label class="chk"><input type="checkbox" id="rStretch" checked> Stand up after 50 min of focus</label>
+    <h3>Coach</h3>
+    <label>AI model (via Ollama, on this PC)
+      <select id="pModel"></select></label>
+    <label>What the coach can see
+      <select id="pCoach"><option value="full">My tasks, habits, notes and stats</option><option value="totals">Only totals: no task names or notes</option><option value="off">Turn the coach off</option></select></label>
+    <label>Read-aloud voice
+      <select id="pVoiceName"></select></label>
+    <h3>Runs on this PC</h3>
+    <div class="priv" id="localStatus">Checking…</div>
+    <h3>Your data</h3>
+    <p class="small" style="margin-top:-6px" id="dataPath"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" id="btnBackup">Copy backup</button>
+      <button type="button" id="btnRestoreOpen">Restore</button>
+      <button type="button" id="btnWipe">Delete all my data</button>
+    </div>
+    <div id="restoreBox" hidden style="margin-top:10px">
+      <textarea id="restoreIn" rows="4" aria-label="Paste backup"></textarea>
+      <button type="button" id="btnRestore" style="margin-top:6px">Restore this backup</button>
+    </div>
+    <p class="small" id="dataMsg"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+      <button type="button" id="setCancel">Cancel</button>
+      <button class="pri" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<canvas id="fx"></canvas>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

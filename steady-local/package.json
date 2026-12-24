@@ -1,0 +1,15 @@
+{
+  "name": "steady-local",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Steady focus coach: a fully local productivity app. Camera, voice and AI all run on this PC.",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/fetch-models.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "@mediapipe/tasks-vision": "1.5.0"
+  }
+}
