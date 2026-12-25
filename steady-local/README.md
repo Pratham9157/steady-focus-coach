@@ -35,18 +35,26 @@ How this is enforced:
 - Every page is served with a Content-Security-Policy that blocks connections to any other host.
 - `app/guard.js` also drops any outside request before it starts. MediaPipe tries to send usage statistics to Google; this stops it.
 
-Break ideas open YouTube searches in your normal browser only when you click one.
+Break ideas and puzzles open websites in your normal browser only when you click one.
+
+## Getting started and taking breaks
+
+- **Just 2 minutes**: a tiny session for when you can't start. If you're still going when it ends, it carries on into a full session of the length you picked. Press Finish any time; it all counts.
+- **Warm up first**: follow a dot for 30 seconds, tap gold circles for 30 more, then your session starts by itself.
+- **Puzzles**: each break suggests one from "My puzzles" on the Break page, never the same one twice in a day (a day runs 4am to 4am). Add your own, untick one to pause it, or remove it.
+- **Quick games**: memory match and a reaction test. They only open on a break, and close when it ends.
 
 ## Files
 
 - `server.mjs`: the local server (no dependencies beyond Node.js)
-- `app/`: the app (`app.js`, `vision.js`, `voice.js`, `whisper-worker.js`, `guard.js`, `style.css`)
+- `app/`: the app (`app.js`, `games.js`, `vision.js`, `voice.js`, `whisper-worker.js`, `guard.js`, `style.css`). `puzzles.js` is the starter puzzle list; your own edits are saved in `data/`
 - `models/`: the on-device AI models (downloaded once by `setup.bat`)
 - `data/`: your data and daily backups. Back this folder up if you like.
 - `scripts/make-shortcuts.ps1`: recreates the desktop shortcut. Run it with `-Startup` to also start Steady when Windows starts.
 
 ## Troubleshooting
 
+- **The desktop shortcut flashes and nothing opens**: the shortcut stores this folder's full path, so it breaks if you move or rename the folder. Run `powershell -ExecutionPolicy Bypass -File scripts\make-shortcuts.ps1` here to recreate it.
 - **"Vision models could not load"**: run `setup.bat` once more.
 - **The coach says Ollama isn't running**: start Ollama from the Start menu (it usually runs in the tray).
 - **Port in use**: set `STEADY_PORT=5190` before `start.bat`.

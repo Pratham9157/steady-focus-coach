@@ -1,0 +1,35 @@
+// The starter puzzle list for breaks. On first run it is copied into your data, and from then on
+// your own list is what counts: add, pause or remove puzzles on the Break page, not here.
+// Where a site has a daily and an unlimited version, keep the daily one first: it is suggested first.
+export const PUZZLES = [
+  { id: "p-wordle", name: "Wordle", url: "https://www.nytimes.com/games/wordle/index.html", desc: "The classic 5-letter daily word game." },
+  { id: "p-worldle", name: "Worldle", url: "https://worldle.teuteuf.fr/", desc: "Guess the country from its shape." },
+  { id: "p-poople", name: "Poople", url: "https://poople.io/", desc: "Turn a 4-letter word into POOP." },
+  { id: "p-minute-cryptic", name: "Minute Cryptic", url: "https://www.minutecryptic.com/", desc: "A quick daily cryptic clue." },
+  { id: "p-travle", name: "Travle", url: "https://travle.earth/", desc: "Travel from one country to another through neighbours." },
+  { id: "p-globle", name: "Globle", url: "https://globle-game.com/", desc: "Find the mystery country using distance clues." },
+  { id: "p-spelling-bee", name: "Spelling Bee", url: "https://www.nytimes.com/puzzles/spelling-bee", desc: "Make words from seven letters." },
+  { id: "p-elementle", name: "Elementle", url: "https://elementlegame.com/", desc: "A daily puzzle built around the periodic table." },
+  { id: "p-quordle", name: "Quordle", url: "https://www.quordle.com/", desc: "Solve four Wordle-style words at once." },
+  { id: "p-linxicon", name: "Linxicon", url: "https://linxicon.com/", desc: "Connect two random words through meaning. Daily + practice." },
+  { id: "p-pydle-net", name: "Pydle.net", url: "https://pydle.net/", desc: "Daily puzzle from Pydle." },
+  { id: "p-contexto", name: "Contexto", url: "https://contexto.me/", desc: "Find the secret word through semantic similarity. Unlimited mode also available." },
+  { id: "p-4-3-hank-green", name: "4×3 — Hank Green", url: "https://www.hankgreen.com/fourbythree/", desc: "Hank Green's daily 4×3 puzzle." },
+  { id: "p-strands", name: "Strands", url: "https://www.nytimes.com/games/strands", desc: "Find themed words hidden in the grid." },
+  { id: "p-connections", name: "Connections", url: "https://www.nytimes.com/games/connections", desc: "Group 16 words into four connected categories." },
+  { id: "p-krillion", name: "Krillion", url: "https://krillion.io/", desc: "The daily dive. Unlimited practice is also available." },
+  { id: "p-foximax-5", name: "FoxiMax 5", url: "https://foximax.com/", desc: "FoxiMax 5 daily game. Training mode available." },
+  { id: "p-foximax-6", name: "FoxiMax 6", url: "https://foximax.com/6.html", desc: "FoxiMax 6 daily game. Training mode available." },
+  { id: "p-foximax-7", name: "FoxiMax 7", url: "https://foximax.com/7.html", desc: "FoxiMax 7 daily game. Training mode available." },
+  { id: "p-get-even", name: "Get Even", url: "https://foximax.com/ge.html", desc: "Find the single even number in the grid." },
+  { id: "p-waffle", name: "Waffle", url: "https://wafflegame.net/", desc: "Rearrange letters into six words." },
+  { id: "p-hardword", name: "Hardword", url: "https://hardword.co/", desc: "Find the hidden word in eight tries." },
+  { id: "p-clue-by-sam", name: "Clue by Sam", url: "https://cluesbysam.com/", desc: "Deduce who is innocent and who is criminal." },
+  { id: "p-kenken", name: "KenKen", url: "https://www.kenkenpuzzle.com/", desc: "Math + logic grids. Unlimited puzzles available." },
+  { id: "p-mathmaze", name: "MathMaze", url: "https://mathmaze.com/", desc: "Math/logic maze practice.", on: false }, // paused: the site is gone, the domain is for sale (checked Dec 2026)
+  { id: "p-poople-unlimited", name: "Poople Unlimited", url: "https://poople.io/", desc: "Extra Poople practice after today's daily." },
+  { id: "p-contexto-unlimited", name: "Contexto Unlimited", url: "https://contexto.me/", desc: "Keep playing semantic word puzzles after the daily." },
+  { id: "p-krillion-unlimited", name: "Krillion Unlimited", url: "https://krillion.io/", desc: "Unlimited practice mode." },
+  { id: "p-foximax-training", name: "FoxiMax Training", url: "https://foximax.com/", desc: "Random FoxiMax training games." },
+  { id: "p-linxicon-practice", name: "Linxicon Practice", url: "https://linxicon.com/", desc: "Practice as much as you like after the daily pair." },
+];

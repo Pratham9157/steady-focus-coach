@@ -59,6 +59,13 @@
             <button class="pri" id="btnGo">Start focus</button>
             <button id="btnStop" disabled>Finish</button>
           </div>
+          <div class="easy" id="easyRow">
+            <span class="small">Hard to start?</span>
+            <div class="row">
+              <button id="btnTwo" title="Start with 2 minutes. If you keep going, it becomes a full session.">Just 2 minutes</button>
+              <button id="btnWarm" title="A 60-second warm-up, then your session starts by itself">Warm up first</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -188,6 +195,30 @@
     <div class="breath" id="breath"><i id="bball"></i><b id="btext">Ready</b></div>
   </div></div>
   <div class="wrap">
+    <div class="playrow">
+      <div class="moment" id="pzCard"></div>
+      <div class="moment">
+        <h3>Quick games</h3>
+        <p class="small" id="gameNote"></p>
+        <div class="games" id="games">
+          <button type="button" data-game="memory">Memory match<small></small></button>
+          <button type="button" data-game="reaction">Reaction test<small></small></button>
+        </div>
+      </div>
+    </div>
+    <details class="pzbox">
+      <summary>My puzzles <span class="small" id="pzCount"></span></summary>
+      <p class="small">Each break suggests one ticked puzzle, and never the same one twice in a day. Untick one to pause it, or remove it for good.</p>
+      <form class="add pzadd" id="pzForm">
+        <input id="pzName" placeholder="Puzzle name" autocomplete="off" aria-label="Puzzle name" maxlength="80" required>
+        <input id="pzUrl" placeholder="Link (leave empty for an offline puzzle)" autocomplete="off" aria-label="Puzzle link">
+        <input id="pzDesc" placeholder="Short note (optional)" autocomplete="off" aria-label="Short note" maxlength="140">
+        <button class="pri" type="submit">Add</button>
+      </form>
+      <p class="small" id="pzMsg" role="status"></p>
+      <ul class="pzlist" id="pzList"></ul>
+      <button type="button" id="pzRestore" hidden>Bring back removed originals</button>
+    </details>
     <div class="cats" id="cats"></div>
     <div class="fresh">
       <h2>Ideas for this break</h2>
@@ -280,6 +311,14 @@
       <button class="pri" type="submit">Save</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="play" aria-labelledby="playTitle">
+  <div class="playhead"><h2 id="playTitle"></h2><span class="chip" id="playTime" hidden></span></div>
+  <p id="playMsg" aria-live="polite"></p>
+  <div class="prog" id="playProg"><i></i></div>
+  <div class="stage" id="stage" tabindex="0" autofocus></div>
+  <div class="playbar"><button type="button" id="playClose">Close</button><button type="button" class="pri" id="playMain"></button></div>
 </dialog>
 
 <div class="toast" id="toast" role="status"></div>

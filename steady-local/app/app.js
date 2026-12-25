@@ -1,3 +1,5 @@
+import {PUZZLES} from './puzzles.js';
+import {GAMES,warmUp} from './games.js';
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,9 +22,10 @@ const day=(k=dayKey())=>days[k]||(days[k]=blankDay(k));
 /* ---------- storage: one JSON file on this PC, through the local server ---------- */
 const LOCAL_DEF={coach:'full',model:'',voiceName:'',rWake:true,rWind:true,rBed:true,rStretch:true};
 let priv={...LOCAL_DEF};
+let puzzles=PUZZLES.map(p=>({...p})),best={}; // your puzzle list, and your best game scores
 let loaded=false,saveT=0,saving=false,again=false,seenBadges=null;
 const note=t=>$('saveNote').textContent=t;
-const stateText=()=>JSON.stringify({app:'steady',v:2,profile,hasProfile,days,settings:priv,badges:seenBadges,chat:chat.slice(-30)});
+const stateText=()=>JSON.stringify({app:'steady',v:2,profile,hasProfile,days,settings:priv,badges:seenBadges,puzzles,best,chat:chat.slice(-30)});
 function save(){if(!loaded)return;clearTimeout(saveT);saveT=setTimeout(flush,600)}
 async function flush(){
   if(saving){again=true;return}
@@ -40,6 +43,7 @@ async function boot(){
       Object.assign(profile,o.profile||{});hasProfile=!!o.hasProfile;
       for(const k of Object.keys(o.days||{}))days[k]={...blankDay(k),...o.days[k]};
       Object.assign(priv,o.settings||{});seenBadges=o.badges||null;if(Array.isArray(o.chat))chat=o.chat;
+      if(Array.isArray(o.puzzles))puzzles=o.puzzles;Object.assign(best,o.best||{});
     }
     loaded=true;carry();drawChat();applyLocal();render();
     note('Saved on this PC. Nothing leaves your computer.');
@@ -97,39 +101,49 @@ let actx;
 function chime(){try{actx=actx||new AudioContext();[523,659,784].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,actx.currentTime+i*.15);g.gain.exponentialRampToValueAtTime(.2,actx.currentTime+i*.15+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+i*.15+.6);o.connect(g).connect(actx.destination);o.start(actx.currentTime+i*.15);o.stop(actx.currentTime+i*.15+.7)})}catch(e){}}
 
 /* ---------- timer ---------- */
-let timer=null; // {kind,len(sec),start,task}
+let timer=null; // {kind,len(sec),start,task,next}; next = minutes a 2-minute start grows into
 let lenMin=25;
 try{timer=JSON.parse(localStorage.getItem('steady.timer')||'null')}catch(e){}
 const keepTimer=()=>{try{localStorage.setItem('steady.timer',JSON.stringify(timer))}catch(e){}};
-function startTimer(kind,min,task){
+function startTimer(kind,min,task,next){
   try{actx=actx||new AudioContext();actx.resume()}catch(e){}
-  timer={kind,len:min*60,start:Date.now(),task:task||''};keepTimer();paint();
+  timer={kind,len:min*60,start:Date.now(),task:task||'',...(next?{next,easy:true}:{})};keepTimer();$('breakState').textContent='';paint();
+}
+// "Just 2 minutes" ran out and you're still here: carry on into a full session, same start time
+function growTimer(){
+  timer.len=timer.next*60;delete timer.next;keepTimer();chime();
+  const m='Two minutes done. The hard part is over, so keep going. Finish whenever you like; it all counts.';
+  toast(m,7000);if(document.hidden)notify('You started',m);paint();
 }
 function endTimer(completed){
-  if(!timer)return;
+  if(!timer||!loaded)return; // before the saved data loads, a finished session would be overwritten
   const t=timer;timer=null;keepTimer();
   const min=Math.round(Math.min(Date.now()-t.start,t.len*1000)/60000);
   if(min>=1){const d=day(dayKey(t.start));d.sessions.push({start:t.start,min,kind:t.kind,task:t.task});saveDay(dayKey(t.start))}
-  clearTimeout(checkT);
   if(t.kind==='focus'){
     if(completed){chime();if(document.hidden)notify('Session complete','Nice work. Take a short break, you earned it.');win(`Finished a ${min}-minute focus session${t.task?' on "'+t.task+'"':''}.`,true);nextMoment(true)}
     else if(min>=10)win(`Put in ${min} focused minutes.`);
+    else if(t.easy&&min>=2)win(`Got started, and put in ${min} minutes.`);
     else render();
   }else{
+    if(GAMES[playing])$('play').close();
     chime();if(document.hidden)notify('Break over','Back to it, refreshed. Pick your next task.');$('breakState').textContent='Break over. Back to it, refreshed.';
     toast('Break over. Pick your next task and start a session.');render();
   }
 }
 function paint(){
-  const goBtn=$('btnGo'),stop=$('btnStop');
+  const goBtn=$('btnGo'),stop=$('btnStop'),inFocus=!!timer&&timer.kind==='focus';
+  $('easyRow').hidden=inFocus;
+  for(const b of $('games').children)b.disabled=inFocus;
+  $('gameNote').textContent=inFocus?'These open on your break. Finish your session first.':timer?'They close when your break ends.':'Opening one starts a 5-minute break, and it closes when the break ends.';
   if(timer){
     const left=Math.max(0,timer.len-(Date.now()-timer.start)/1000);
     $('clock').textContent=pad(Math.floor(left/60))+':'+pad(Math.floor(left%60));
-    $('clockMode').textContent=timer.kind==='focus'?'Focus':'Break';
+    $('clockMode').textContent=timer.next?'Just 2 minutes':inFocus?'Focus':'Break';
     $('arc').style.strokeDashoffset=String(553*(1-left/timer.len));
     goBtn.textContent='Restart';stop.disabled=false;
-    if(timer.kind==='break')$('breakState').textContent=`Break: ${pad(Math.floor(left/60))}:${pad(Math.floor(left%60))} left`;
-    if(left<=0)endTimer(true);
+    if(timer.kind==='break')$('playTime').textContent=($('breakState').textContent=`Break: ${pad(Math.floor(left/60))}:${pad(Math.floor(left%60))} left`);
+    if(left<=0&&loaded)timer.next?growTimer():endTimer(true);
   }else{
     $('clock').textContent=pad(lenMin)+':00';$('clockMode').textContent='Ready';
     $('arc').style.strokeDashoffset='0';goBtn.textContent='Start focus';stop.disabled=true;
@@ -139,6 +153,7 @@ setInterval(paint,1000);
 $('lens').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lenMin=+b.dataset.m;for(const x of $('lens').children)x.setAttribute('aria-pressed',String(x===b));paint()});
 $('btnGo').addEventListener('click',()=>{if(timer&&timer.kind==='focus')endTimer(false);startTimer('focus',lenMin,$('curTask').value)});
 $('btnStop').addEventListener('click',()=>endTimer(false));
+$('btnTwo').addEventListener('click',()=>{startTimer('focus',2,$('curTask').value,lenMin);toast('Just two minutes. Do the smallest first step.')});
 
 /* ---------- wake / sleep ---------- */
 $('btnWake').addEventListener('click',()=>{
@@ -155,7 +170,7 @@ $('btnSleep').addEventListener('click',()=>{
 /* ---------- tasks ---------- */
 const STARTERS=['Plan tomorrow in 5 minutes','30 min on my main course','Solve 2 practice problems','Read 10 pages','Tidy my desk','Go for a 15 min walk'];
 function addTask(t){t=t.trim();if(!t)return;day().tasks.push({id:uid(),t,done:false});saveDay();render()}
-$('addForm').addEventListener('submit',e=>{e.preventDefault();addTask($('taskIn').value);$('taskIn').value=''});
+$('addForm').addEventListener('submit',e=>{e.preventDefault();addTask($('taskIn').value);$('taskIn').value='';snap()});
 $('starters').innerHTML=STARTERS.map(s=>`<button type="button">${esc(s)}</button>`).join('');
 $('starters').addEventListener('click',e=>{const b=e.target.closest('button');if(b)addTask(b.textContent)});
 $('taskList').addEventListener('change',e=>{
@@ -403,7 +418,95 @@ const CATS=[
   ['Write tomorrow\'s top 3','The best defence against a wasted morning','#today']]}
 ];
 $('cats').innerHTML=CATS.map(c=>`<div class="cat"><h3>${esc(c.h)}</h3><ul>${c.l.map(([t,s,u])=>`<li><a href="${esc(u)}"${u.startsWith('http')?' target="_blank" rel="noopener"':''}>${esc(t)}<small>${esc(s)}</small></a></li>`).join('')}</ul></div>`).join('');
-document.querySelectorAll('[data-b]').forEach(b=>b.addEventListener('click',()=>{if(timer&&timer.kind==='focus')endTimer(false);startTimer('break',+b.dataset.b);toast('Break started. Steady will call you back.')}));
+function startBreak(min){
+  const already=timer&&timer.kind==='break';
+  if(timer&&!already)endTimer(false);
+  startTimer('break',min);
+  const p=already?curPuzzle():nextPuzzle(); // changing the length of a break keeps its puzzle
+  renderPuzzles();toast('Break started. Steady will call you back.'+(p?' Puzzle for this break: '+p.name+'.':''));
+}
+document.querySelectorAll('[data-b]').forEach(b=>b.addEventListener('click',()=>startBreak(+b.dataset.b)));
+
+/* ---------- break puzzles: one from your list each break, never the same one twice in a day ---------- */
+// day().puz lists what was given today, newest last: {id,url,at,done}
+const web=u=>/^https?:\/\//i.test(u||'')?u:'';
+const curPuzzle=()=>{const l=(day().puz||[]).slice(-1)[0];return l&&puzzles.find(p=>p.id===l.id)};
+function givePuzzle(p){
+  const d=day(),was=(d.puz||[]).find(x=>x.id===p.id);
+  d.puz=[...(d.puz||[]).filter(x=>x.id!==p.id),was||{id:p.id,url:p.url||'',at:Date.now(),done:false}];saveDay();return p;
+}
+function nextPuzzle(){
+  const had=day().puz||[],left=puzzles.filter(p=>p.on!==false&&!had.some(x=>x.id===p.id));
+  // the same site can be listed twice (daily and unlimited): offer the first, and the other only when nothing else is left
+  const fresh=left.filter(p=>!p.url||(!had.some(x=>x.url===p.url)&&left.find(x=>x.url===p.url)===p)),pool=fresh.length?fresh:left;
+  return pool.length?givePuzzle(pool[Math.floor(Math.random()*pool.length)]):null;
+}
+function renderPuzzles(){
+  const had=day().puz||[],p=curPuzzle(),on=puzzles.filter(x=>x.on!==false),left=on.filter(x=>!had.some(h=>h.id===x.id)).length;
+  const done=p&&had[had.length-1].done,more=left?`<button type="button" data-pz="next">${p?'Another one':'Give me one now'}</button>`:'';
+  $('pzCard').innerHTML=p?`<p class="small">Puzzle for your break</p><h3>${esc(p.name)}</h3><p>${esc(p.desc||'Your puzzle for this break.')}</p><div class="act">${web(p.url)?`<a class="btn pri" data-pz="open" href="${esc(web(p.url))}" target="_blank" rel="noopener">Open puzzle</a>`:''}<button type="button" data-pz="done" aria-pressed="${!!done}">${done?'Solved ✓':'I solved it'}</button>${more}</div><p class="small">${left?`${left} more for today's breaks.`:'That was the last one for today. They all come back tomorrow.'}</p>`
+    :`<h3>A puzzle for your break</h3><p>${!on.length?'No puzzles are ticked. Open "My puzzles" below to add or tick some.':left?'Start a break and Steady picks one from your list.':'You\'ve been through every puzzle for today. They all come back tomorrow.'}</p><div class="act">${more}</div>`;
+  $('pzCount').textContent=`${on.length} of ${puzzles.length} in rotation, ${had.filter(x=>x.done).length} solved today`;
+  $('pzRestore').hidden=PUZZLES.every(x=>puzzles.some(y=>y.id===x.id));
+  const keep=document.activeElement&&document.activeElement.closest('#pzList li'),keepId=keep&&document.activeElement.type==='checkbox'?keep.dataset.id:'';
+  $('pzList').innerHTML=puzzles.map(x=>{const h=had.find(y=>y.id===x.id);
+    return `<li data-id="${esc(x.id)}" class="${x.on===false?'off':''}"><input type="checkbox" aria-label="In rotation: ${esc(x.name)}" ${x.on===false?'':'checked'}><span>${web(x.url)?`<a href="${esc(web(x.url))}" target="_blank" rel="noopener">${esc(x.name)}</a>`:`<b>${esc(x.name)}</b>`}<small>${esc(x.desc||'')}</small></span>${h?`<em>${h.done?'Solved today':'Seen today'}</em>`:''}<button type="button" data-rm="1" aria-label="Remove ${esc(x.name)}">✕</button></li>`}).join('')||'<li class="small">Your list is empty. Add a puzzle above.</li>';
+  if(keepId)[...$('pzList').children].find(li=>li.dataset.id===keepId)?.querySelector('input').focus();
+}
+$('pzCard').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-pz]');if(!b)return;
+  if(b.dataset.pz==='next'){nextPuzzle();renderPuzzles();return}
+  const l=day().puz.slice(-1)[0];l.done=!l.done;saveDay();
+  if(l.done)win(`Solved ${curPuzzle().name}.`);else renderPuzzles();
+});
+$('pzList').addEventListener('change',e=>{const p=puzzles.find(x=>x.id===e.target.closest('li').dataset.id);if(!p)return;p.on=e.target.checked;save();renderPuzzles()});
+$('pzList').addEventListener('click',e=>{
+  const li=e.target.closest('li'),p=li&&puzzles.find(x=>x.id===li.dataset.id);if(!p)return;
+  if(e.target.closest('a')){setTimeout(()=>{givePuzzle(p);renderPuzzles()});return} // opened by hand: today's breaks won't suggest it again
+  if(e.target.closest('[data-rm]')){puzzles=puzzles.filter(x=>x!==p);save();renderPuzzles();$('pzMsg').textContent=`Removed ${p.name}.`}
+});
+$('pzForm').addEventListener('submit',e=>{
+  e.preventDefault();const name=$('pzName').value.trim(),msg=t=>$('pzMsg').textContent=t;let url=$('pzUrl').value.trim();
+  if(!name)return;
+  if(puzzles.some(p=>p.name.toLowerCase()===name.toLowerCase())){msg(`${name} is already on your list.`);return}
+  if(url){
+    if(!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
+    try{const u=new URL(url);if(!web(u.href)||!u.hostname.includes('.'))throw 0;url=u.href}catch(x){msg('That link doesn\'t look right. It should be something like https://example.com');return}
+  }
+  puzzles.unshift({id:uid(),name,url,desc:$('pzDesc').value.trim()});save();renderPuzzles();e.target.reset();msg(`Added ${name}. It can come up from your next break.`);$('pzName').focus();
+});
+$('pzRestore').addEventListener('click',()=>{const back=PUZZLES.filter(x=>!puzzles.some(y=>y.id===x.id));puzzles.push(...back.map(p=>({...p})));save();renderPuzzles();$('pzMsg').textContent=`Brought back ${back.length} ${back.length===1?'puzzle':'puzzles'}.`});
+
+/* ---------- warm-up and break games (games.js) ---------- */
+let playing='',stopPlay=null; // 'warm' or a key of GAMES
+const say=t=>$('playMsg').textContent=t;
+function haltPlay(){if(stopPlay)stopPlay();stopPlay=null}
+function renderScores(){for(const b of $('games').children){const k=b.dataset.game;b.querySelector('small').textContent=best[k]?'Best: '+GAMES[k].text(best[k]):'No score yet'}}
+function openPlay(kind,title){
+  haltPlay();playing=kind;$('playTitle').textContent=title;
+  const warm=kind==='warm';$('playProg').hidden=!warm;$('playTime').hidden=warm;
+  $('playMain').textContent=warm?'Skip to focus':'Play again';$('playMain').hidden=!warm;
+  if(!$('play').open)$('play').showModal();
+}
+function runGame(kind){
+  const g=GAMES[kind];openPlay(kind,g.title);
+  stopPlay=g.start($('stage'),{say,done:r=>{
+    const old=best[kind],isBest=!old||g.better(r,old);
+    if(isBest){best[kind]=r;save();renderScores()}
+    say(`${g.text(r)}. ${!old?'That\'s your first score to beat.':isBest?'A new best!':'Your best is '+g.text(old)+'.'}`);
+    $('playMain').hidden=false;$('playMain').focus();
+  }});
+}
+function focusNow(msg){$('play').close();if(timer&&timer.kind==='focus')endTimer(false);startTimer('focus',lenMin,$('curTask').value);toast(msg)}
+$('btnWarm').addEventListener('click',()=>{
+  openPlay('warm','Warm up');$('stage').focus();
+  stopPlay=warmUp($('stage'),{say,progress:f=>$('playProg').firstElementChild.style.width=f*100+'%',
+    done:r=>focusNow(`Warmed up: ${r.hits} of ${r.golds} gold circles${r.slips?`, ${r.slips} ${r.slips===1?'slip':'slips'}`:''}. Your ${lenMin} minutes start now.`)});
+});
+$('games').addEventListener('click',e=>{const b=e.target.closest('button[data-game]');if(!b)return;if(!timer)startBreak(5);runGame(b.dataset.game)});
+$('playMain').addEventListener('click',()=>playing==='warm'?focusNow(`Your ${lenMin} minutes start now.`):runGame(playing));
+$('playClose').addEventListener('click',()=>$('play').close());
+$('play').addEventListener('close',()=>{if(!$('play').open){haltPlay();playing='';$('stage').replaceChildren()}}); // also runs on Esc
 let breathT=0;
 $('btnBreathe').addEventListener('click',()=>{
   if(breathT){clearInterval(breathT);breathT=0;$('btext').textContent='Ready';$('bball').style.transform='scale(.55)';$('btnBreathe').textContent='Breathe with me';return}
@@ -483,6 +586,7 @@ $('btnRestore').addEventListener('click',()=>{
     Object.assign(profile,o.profile||{});hasProfile=true;
     for(const k of Object.keys(o.days))if(/^\d{4}-\d\d-\d\d$/.test(k))days[k]={...blankDay(k),...o.days[k]};
     if(o.settings)Object.assign(priv,o.settings);
+    if(Array.isArray(o.puzzles))puzzles=o.puzzles;if(o.best)best=o.best;
     save();render();$('dataMsg').textContent='Backup restored.';
   }catch(e){$('dataMsg').textContent='That doesn\'t look like a Steady backup.'}
 });
@@ -493,7 +597,7 @@ $('btnWipe').addEventListener('click',async()=>{
   clearTimeout(saveT);
   try{await fetch('/api/state',{method:'DELETE'})}catch(e){}
   for(const k of Object.keys(days))delete days[k];
-  profile={...DEF};hasProfile=false;priv={...LOCAL_DEF};seenBadges=null;
+  profile={...DEF};hasProfile=false;priv={...LOCAL_DEF};seenBadges=null;puzzles=PUZZLES.map(p=>({...p}));best={};
   try{['steady.timer','steady.draft','steady.rem'].forEach(k=>localStorage.removeItem(k))}catch(e){}
   timer=null;chat=[];drawChat();render();$('dataMsg').textContent='All your data and backups on this PC are deleted.';
 });
@@ -735,7 +839,7 @@ function render(){
     return `<div class="rw"><span>${esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'short',day:'numeric'}))}</span><div class="track">${bar}<b style="left:${tgt}%"></b></div><span>${w?esc(hm(w)):'–'}</span></div>`}).join('')+
     `<div class="rw small"><span></span><div style="display:flex;justify-content:space-between"><span>8pm</span><span>midnight</span><span>4am</span><span>8am</span><span>noon</span></div><span>woke</span></div>`;
   const all=Object.values(days).flatMap(x=>x.wins).sort((a,b)=>b.at-a.at).slice(0,10);
-  renderMore();
+  renderMore();renderPuzzles();renderScores();
   $('wall').innerHTML=all.length?all.map(w=>`<li>${esc(w.text)}<time>${esc(new Date(w.at).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'}))}</time></li>`).join(''):'<li class="small">Your first win is one finished task away.</li>';
   paint();
 }

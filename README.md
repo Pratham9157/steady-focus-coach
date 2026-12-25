@@ -2,7 +2,7 @@
 
 A calm, private focus coach for people who keep losing their days: late mornings, late nights, and hours that slip away.
 
-Steady keeps you in a gentle routine: wake-up and bedtime check-ins, a focus timer, tasks and habits, a "close the day" ritual that plans tomorrow, and small celebrations for every win. A lakeside scene grows a tree as you focus and blooms a flower for each finished task. On breaks it suggests worthwhile videos and podcasts, breathing, stretches, riddles and tiny challenges.
+Steady keeps you in a gentle routine: wake-up and bedtime check-ins, a focus timer, tasks and habits, a "close the day" ritual that plans tomorrow, and small celebrations for every win. A lakeside scene grows a tree as you focus and blooms a flower for each finished task. On breaks it suggests worthwhile videos and podcasts, breathing, stretches, riddles and tiny challenges. The local version also has a daily puzzle rotation you can edit, two quick break games, and gentle ways to start when you can't.
 
 There are two versions here:
 
