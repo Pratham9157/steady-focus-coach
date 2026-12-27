@@ -46,6 +46,5 @@ export async function startRecording(maxMs = 60000) {
       const id = ++seq;
       return new Promise((ok, no) => { waiting.set(id, { ok, no }); getWorker().postMessage({ type: 'transcribe', id, audio }, [audio.buffer]); });
     },
-    cancel() { clearTimeout(timer); try { rec.stop(); } catch {} stream.getTracks().forEach(t => t.stop()); },
   };
 }

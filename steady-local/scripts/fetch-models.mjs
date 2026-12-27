@@ -26,12 +26,11 @@ for (const [rel, url] of files) {
   process.stdout.write('get     ' + rel + ' ');
   const res = await fetch(url);
   if (!res.ok) { console.error(`\nFailed (${res.status}) ${url}`); process.exit(1); }
-  const total = +res.headers.get('content-length') || 0;
   let got = 0, last = 0;
   const body = Readable.fromWeb(res.body);
   body.on('data', c => { got += c.length; if (got - last > 5e6) { last = got; process.stdout.write('.'); } });
   await pipeline(body, createWriteStream(out + '.part'));
   await rename(out + '.part', out);
-  console.log(' ' + mb(got) + (total ? '' : ''));
+  console.log(' ' + mb(got));
 }
 console.log('\nAll models are on this PC in ' + root);

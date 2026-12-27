@@ -1,329 +1,267 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-set="afterglow">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Steady</title>
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/newsreader-latin-wght-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/lexend-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <script src="guard.js"></script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><div class="wrap">
-  <div class="logo"><i></i>Steady</div>
-  <nav aria-label="Views">
-    <a href="#today" data-v="today">Today</a>
-    <a href="#coach" data-v="coach">Coach</a>
-    <a href="#break" data-v="break">Break</a>
-    <a href="#progress" data-v="progress">Progress</a>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="app">
+  <header class="top">
+    <div class="brand"><i aria-hidden="true"></i>Steady</div>
+    <p class="hello" id="dayline"></p>
+    <button type="button" class="pill" id="btnSettings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>Settings</button>
+  </header>
+
+  <!-- the middle of each view; the lake itself is drawn behind it by scene.js -->
+  <main>
+    <h1 class="sr">Steady</h1>
+    <section class="stage" data-v="today" aria-label="Focus timer">
+      <div id="timerBox">
+        <p class="word" id="word"></p>
+        <div class="work" id="workOn"><button type="button" class="tick" id="curTick"><i><svg class="i" aria-hidden="true"><use href="#i-ok"/></svg></i></button><button type="button" class="cur" id="curOpen" data-panel="tasks"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><b id="curTitle"></b></button></div>
+        <div class="time" id="clock" role="timer" aria-label="Time left"></div>
+        <div class="scrub" id="scrub" role="slider" tabindex="0" aria-label="Session length in minutes" aria-valuemin="5" aria-valuemax="120" aria-valuenow="25"></div>
+        <div class="bar" id="bar" hidden><i></i></div>
+        <div class="go three" id="easyRow">
+          <button type="button" class="btn" id="btnTwo" title="Start with 2 minutes. If you keep going, it becomes a full session.">Just 2 minutes</button>
+          <button type="button" class="btn main" id="btnGo">Start focus</button>
+          <button type="button" class="btn" id="btnWarm" title="A 60-second warm-up, then your session starts by itself">Warm up</button>
+        </div>
+        <div class="go" id="runRow" hidden>
+          <button type="button" class="btn" id="btnStop">Finish</button>
+          <button type="button" class="btn" data-panel="thoughts">Park a thought</button>
+        </div>
+        <figure class="words" id="quote" hidden><blockquote></blockquote><figcaption></figcaption></figure>
+        <p class="words" id="praise" hidden></p>
+      </div>
+      <div class="won" id="won" role="status" hidden>
+        <p class="word" id="wonTop"></p>
+        <p class="wonbig" id="wonBig"></p>
+        <p class="word" id="wonSub"></p>
+        <div class="go"><button type="button" class="btn" id="wonAgain">One more</button><button type="button" class="btn main" id="wonBreak">Take 5 minutes</button><button type="button" class="btn" id="wonOk">Back to my day</button></div>
+      </div>
+    </section>
+
+    <section class="stage" data-v="coach" aria-label="Coach" hidden>
+      <div class="talk">
+        <div class="glass chat">
+          <div class="log" id="log" aria-live="polite" tabindex="0" aria-label="Conversation"></div></div>
+        <div class="asks" id="asks"><button type="button" class="btn" data-q="Plan my day now from my data, without asking me questions. Add 3 to 5 focused tasks.">Plan my day</button><button type="button" class="btn" data-q="I'm procrastinating right now and can't start. Help me get going in the next 2 minutes.">I can't get started</button><button type="button" class="btn" data-q="Review my day honestly: what went well, where I lost time, and one change for tomorrow.">Review my day</button><button type="button" class="btn" data-q="Look at my wake and sleep times this week and give me a concrete plan to fix my sleep schedule.">Fix my sleep</button></div>
+        <div class="glow" id="askbox"><form id="chatForm">
+          <textarea id="chatIn" rows="1" placeholder="What's in your way today?" aria-label="Message to coach"></textarea>
+          <button type="button" class="send plain" id="btnRead" aria-pressed="false" aria-label="Read replies aloud" title="Read replies aloud"><svg class="i" aria-hidden="true"><use href="#i-speak"/></svg></button>
+          <button type="button" class="send plain" id="btnMic" aria-pressed="false" aria-label="Speak" title="Speak"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+          <button type="submit" class="send" id="btnSend" aria-label="Send"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
+        </form></div>
+        <p class="quiet" id="micNote" role="status"></p>
+      </div>
+    </section>
+
+    <section class="stage" data-v="break" aria-label="Break" hidden>
+      <p class="word" id="breakState"></p>
+      <div class="time" id="btime" role="timer" aria-label="Break time left"></div>
+      <p class="breathe" id="btext"></p>
+      <div class="go" id="blen"><button type="button" class="btn" data-b="5" aria-pressed="false">5 min</button><button type="button" class="btn" data-b="10" aria-pressed="false">10 min</button><button type="button" class="btn" data-b="20" aria-pressed="false">20 min</button><button type="button" class="btn" id="btnBack" hidden>Back to focus</button></div>
+      <div class="tabs" aria-label="Something to do" role="group"><button type="button" class="btn" data-panel="puzzle"><svg class="i" aria-hidden="true"><use href="#i-puzzle"/></svg>Puzzle</button><button type="button" class="btn" data-panel="games"><svg class="i" aria-hidden="true"><use href="#i-pad"/></svg>Games</button><button type="button" class="btn" data-panel="moment"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg>Little moment</button><button type="button" class="btn" data-panel="videos"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Videos</button></div>
+    </section>
+
+    <section class="stage" data-v="progress" aria-label="Progress" hidden>
+      <div class="goal" id="goalLine" aria-hidden="true"><span></span></div>
+      <div class="days" id="days" aria-hidden="true"></div>
+      <ul class="sr" id="daysText" aria-label="Focus minutes, last 14 days"></ul>
+      <div class="under14">
+        <p class="big"><span id="pWeek">0h</span> this week</p><p class="quiet" id="pTrend"></p>
+        <div class="tabs" aria-label="Details" role="group"><button type="button" class="btn" data-panel="level"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg>Badges</button><button type="button" class="btn" data-panel="wins"><svg class="i" aria-hidden="true"><use href="#i-cup"/></svg>Wins</button><button type="button" class="btn" data-panel="sleep"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Sleep</button><button type="button" class="btn" data-panel="days"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg>Days</button><button type="button" class="btn" data-panel="review"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg>Review</button></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- a panel for each menu. All are closed until you ask for them. Each has its own place, left or right, so several can be
+       open together. app.js adds the title and the button that closes it -->
+  <div class="menus" id="menus">
+    <div class="col" id="colL">
+      <section class="panel glass" data-p="level" data-title="Badges" hidden>
+        <div class="nums">
+          <div><b id="pLevel">1</b><span class="quiet">level, <span id="pXp"></span></span></div><div><b id="pStreak">0</b><span class="quiet">day streak</span></div><div><b id="badgeCount">0</b><span class="quiet" id="badgeOf"></span></div>
+        </div>
+        <ul class="badges" id="badges"></ul>
+      </section>
+      <section class="panel glass" data-p="puzzle" data-title="Puzzle for this break" hidden>
+        <div class="deck" id="deck"></div>
+        <div class="row" id="pzRow"><button type="button" class="btn" data-pz="done" id="pzDone">I solved it</button><button type="button" class="btn" data-pz="next" id="pzNext">Another</button></div>
+        <button type="button" class="link" id="btnPuzzles">My puzzles</button>
+      </section>
+      <section class="panel glass" data-p="tasks" data-title="Tasks" hidden>
+        <ul class="pile" id="taskList"></ul>
+        <div class="glow"><form id="addForm"><label class="sr" for="taskIn">New task</label><input id="taskIn" placeholder="Add a task" autocomplete="off"><button type="submit" class="send" aria-label="Add"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button></form></div>
+      </section>
+      <section class="panel glass" data-p="habits" data-title="Habits" hidden>
+        <div class="habits" id="habits"></div>
+        <div class="glow"><form id="hbForm"><label class="sr" for="hbIn">New habit</label><input id="hbIn" placeholder="Add a habit" autocomplete="off" maxlength="80"><button type="submit" class="send" aria-label="Add"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button></form></div>
+        <div class="head"><h3>Morning and night</h3></div>
+        <div class="row"><button type="button" class="btn" id="btnWake"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>I'm up</button><button type="button" class="btn" id="btnSleep"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg>Going to sleep</button></div>
+        <div class="row"><button type="button" class="btn" id="btnDay">Close the day</button></div>
+      </section>
+      <section class="panel glass" data-p="games" data-title="Quick games" hidden>
+        <div class="habits" id="games"><button type="button" class="habit" data-game="memory"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span class="t">Memory match</span><small></small></button><button type="button" class="habit" data-game="reaction"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg><span class="t">Reaction test</span><small></small></button></div>
+        <p class="quiet" id="gameNote">These open on your break.</p>
+      </section>
+      <section class="panel glass" data-p="wins" data-title="Your wins" hidden><ul class="list" id="wall"></ul></section>
+    </div>
+    <div class="col" id="colR">
+      <section class="panel glass" data-p="sleep" data-title="Sleep and mood" hidden>
+        <div class="head"><h3>Sleep</h3><span class="quiet target" id="sleepGoal"></span></div><div class="rows" id="sleepRows"></div>
+        <div class="head"><h3>Mood and energy</h3></div><div class="rows" id="moodRows"></div>
+      </section>
+      <section class="panel glass" data-p="moment" data-title="" aria-live="polite" hidden>
+        <p id="mBody"></p><div id="mUi" class="acts"></div>
+        <button type="button" class="link" id="mNext">Another one</button>
+      </section>
+      <section class="panel glass" data-p="thoughts" data-title="Park a thought" hidden>
+        <div class="glow"><form id="parkForm"><label class="sr" for="parkIn">Thought to park</label><input id="parkIn" placeholder="e.g. Reply to that message" autocomplete="off"><button type="submit" class="send" aria-label="Park it"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button></form></div>
+        <ul class="parked" id="parked"></ul>
+      </section>
+      <section class="panel glass" data-p="sounds" data-title="Sounds and colours" hidden>
+        <div class="mix" id="mix"></div><button type="button" class="link" id="quiet" hidden>Silence</button>
+        <label class="vol"><span>Victory music</span><input type="range" id="vicVol" min="0" max="100" step="5" value="70"></label>
+        <div class="head"><h3 id="setsLab">Colours</h3></div><div class="sets" id="sets" role="radiogroup" aria-labelledby="setsLab"><button type="button" role="radio" data-s="afterglow" aria-checked="true"><i></i>Afterglow</button><button type="button" role="radio" data-s="moonlake" aria-checked="false" tabindex="-1"><i></i>Moonlake</button><button type="button" role="radio" data-s="aurora" aria-checked="false" tabindex="-1"><i></i>Aurora</button></div>
+      </section>
+      <section class="panel glass" data-p="days" data-title="Your days" hidden>
+        <div class="head"><h3>Today</h3><span class="quiet" id="riverNote"></span></div>
+        <div id="river"></div><p class="quiet" id="rhythmNote"></p>
+        <div class="head"><h3>Last 12 weeks</h3></div><div class="heat" id="heat" role="img" aria-label="Focus of each day in the last 12 weeks"></div>
+      </section>
+      <section class="panel glass" data-p="camera" data-title="Camera reminders" hidden>
+        <p class="quiet">Reminds you during a session when you pick up your phone, get sleepy, look away for long or leave.</p>
+        <div class="vid" id="vidBox" hidden></div>
+        <p id="camStatus" role="status" hidden></p>
+        <div class="row"><button type="button" class="btn" id="btnCam">Start camera</button></div>
+        <label class="quiet inline">Remind me after <select id="nudgeAfter"><option value="20">20 seconds</option><option value="45" selected>45 seconds</option><option value="90">90 seconds</option></select></label>
+      </section>
+      <section class="panel glass" data-p="videos" data-title="Something to watch" hidden>
+        <div class="acts"><select id="freshLen" aria-label="How long"><option value="10">About 10 min</option><option value="20">About 20 min</option><option value="45">A longer listen</option></select><button type="button" class="btn" id="btnFresh">Suggest</button></div>
+        <ul class="list" id="freshList"></ul>
+        <div id="cats"></div>
+      </section>
+      <section class="panel glass" data-p="review" data-title="Your weekly review" hidden><p id="review" aria-live="polite"></p></section>
+    </div>
+  </div>
+
+  <!-- every menu, by name. The first four change the page, the others open a panel -->
+  <nav class="dock" id="dock" aria-label="Main">
+    <a href="#today" data-v="today"><i><svg class="i" aria-hidden="true"><use href="#i-tree"/></svg></i><span>Focus</span></a><a href="#coach" data-v="coach"><i><svg class="i" aria-hidden="true"><use href="#i-chat"/></svg></i><span>Coach</span></a><a href="#break" data-v="break"><i><svg class="i" aria-hidden="true"><use href="#i-lotus"/></svg></i><span>Break</span></a><a href="#progress" data-v="progress"><i><svg class="i" aria-hidden="true"><use href="#i-bars"/></svg></i><span>Progress</span></a><hr>
+    <button type="button" data-panel="tasks"><i><svg class="i" aria-hidden="true"><use href="#i-list"/></svg></i><span>Tasks</span></button><button type="button" data-panel="habits"><i><svg class="i" aria-hidden="true"><use href="#i-loop"/></svg></i><span>Habits</span></button><button type="button" data-panel="thoughts"><i><svg class="i" aria-hidden="true"><use href="#i-lamp"/></svg></i><span>Thoughts</span></button><button type="button" data-panel="sounds"><i><svg class="i" aria-hidden="true"><use href="#i-note"/></svg></i><span>Sounds</span></button><button type="button" data-panel="camera" id="btnWatch"><i><svg class="i" aria-hidden="true"><use href="#i-cam"/></svg></i><span>Camera</span></button>
   </nav>
-  <label class="sound"><span class="small">Sound</span>
-    <select id="ambient" aria-label="Ambient sound"><option value="">Off</option><option value="rain">Rain</option><option value="brown">Soft noise</option><option value="waves">Ocean waves</option></select>
-  </label>
-  <span class="chip" id="streakChip" title="Day streak">0-day streak</span>
-  <button class="ghost" id="btnSettings">Settings</button>
-</div></header>
+  <p class="saved" id="saveNote" role="alert" hidden></p><!-- only when saving fails -->
+  <div class="toast" id="toast" role="status"></div>
+  <div class="tip" id="tip" role="status"></div><!-- a short hint after a session, bottom right -->
+</div>
 
-<main>
-<!-- TODAY -->
-<section class="view" id="v-today">
-  <div class="hero">
-  <svg class="scene" id="scene" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Your focus garden: the tree grows with today's focus time and a flower blooms for each finished task"></svg>
-  <div class="wrap">
-    <div>
-      <h1 id="greet">Good evening</h1>
-      <p id="dayline">Let's make today count.</p>
-      <p class="thought" id="thought"></p>
-      <div class="rhythm">
-        <button id="btnWake">I'm up</button>
-        <button id="btnSleep">Going to sleep</button>
-        <span class="small" id="rhythmNote"></span>
-      </div>
-      <div class="timer">
-        <div class="ring">
-          <svg viewBox="0 0 200 200" aria-hidden="true">
-            <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="10"/>
-            <circle id="arc" cx="100" cy="100" r="88" fill="none" stroke="#f4c27a" stroke-width="10" stroke-linecap="round" stroke-dasharray="553" stroke-dashoffset="0"/>
-          </svg>
-          <div class="t"><b id="clock">25:00</b><span id="clockMode">Focus</span></div>
-        </div>
-        <div class="ctl">
-          <label class="small" for="curTask">Working on</label>
-          <select id="curTask"></select>
-          <div class="row seg" id="lens" role="group" aria-label="Session length">
-            <button data-m="25" aria-pressed="true">25m</button>
-            <button data-m="50" aria-pressed="false">50m</button>
-            <button data-m="90" aria-pressed="false">90m</button>
-          </div>
-          <div class="row">
-            <button class="pri" id="btnGo">Start focus</button>
-            <button id="btnStop" disabled>Finish</button>
-          </div>
-          <div class="easy" id="easyRow">
-            <span class="small">Hard to start?</span>
-            <div class="row">
-              <button id="btnTwo" title="Start with 2 minutes. If you keep going, it becomes a full session.">Just 2 minutes</button>
-              <button id="btnWarm" title="A 60-second warm-up, then your session starts by itself">Warm up first</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="cam" aria-label="Camera watch">
-      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
-        <h3>Focus watch</h3>
-        <span class="mode" id="camMode">Runs on this PC</span>
-      </div>
-      <div class="vid" id="vidBox"><span id="vidMsg">Turn on the camera and Steady's on-device AI notices whether you're facing your work, looking away, on your phone, getting sleepy or gone, and nudges you if you drift.</span></div>
-      <div class="sig" id="signals"><span data-s="face">Face</span><span data-s="gaze">Facing screen</span><span data-s="eyes">Eyes open</span><span data-s="phone">Phone</span></div>
-      <div class="status" id="camStatus">Camera off</div>
-      <div class="meter" title="Room sound"><i id="noise"></i></div>
-      <div class="status" id="micStatus">Sound check off</div>
-      <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
-        <button id="btnCam">Turn camera on</button>
-        <button id="btnMicLocal">Sound check on</button>
-        <select id="nudgeAfter" aria-label="Nudge me after" style="width:auto">
-          <option value="20">Nudge after 20 s</option>
-          <option value="45" selected>Nudge after 45 s</option>
-          <option value="90">Nudge after 90 s</option>
-        </select>
-      </div>
-      <div class="small" id="camNote">The camera and microphone are analysed on this PC only. Nothing is recorded or saved, and nothing goes online.</div>
-    </div>
-  </div></div>
-
-  <div class="wrap grid3">
-    <div>
-      <div class="banner" id="setupBanner" hidden>
-        <p>Set your wake-up and bedtime targets and daily focus goal, so Steady can tell you when you're on track.</p>
-        <button class="pri" id="btnSetup">Set my rhythm</button>
-      </div>
-      <h2>Today's tasks</h2>
-      <form class="add" id="addForm">
-        <input id="taskIn" placeholder="Add a task, e.g. Finish chapter 3 of the ML course" autocomplete="off" aria-label="New task">
-        <button class="pri" type="submit">Add</button>
-      </form>
-      <ul class="tasks" id="taskList"></ul>
-      <div id="emptyTasks">
-        <p class="small">No tasks yet. Keep it small: three tasks you can actually finish today beats ten you won't. Some starters:</p>
-        <div class="starters" id="starters"></div>
-      </div>
-      <h2 style="margin-top:32px">Daily habits</h2>
-      <form class="add" id="hbForm">
-        <input id="hbIn" placeholder="Add a habit, e.g. No phone for the first 30 min" autocomplete="off" aria-label="New habit">
-        <button type="submit">Add</button>
-      </form>
-      <div class="habits" id="habits"></div>
-      <div id="hbEmpty" class="starters"></div>
-      <div class="moment close" id="closeDay">
-        <h3>Close the day</h3>
-        <div><span class="small">Mood</span><div class="scale" id="moodS" role="group" aria-label="Mood, 1 to 5"></div></div>
-        <div><span class="small">Energy</span><div class="scale" id="enS" role="group" aria-label="Energy, 1 to 5"></div></div>
-        <label>One line about today <input id="jNote" placeholder="What happened, how it felt" autocomplete="off"></label>
-        <label>Tomorrow's top 3 <span class="small">These become tomorrow's first tasks.</span>
-          <input id="tm1" placeholder="1." autocomplete="off"><input id="tm2" placeholder="2." autocomplete="off"><input id="tm3" placeholder="3." autocomplete="off">
-        </label>
-        <button class="pri" id="btnClose">Save and close the day</button>
-      </div>
-    </div>
-    <div>
-      <h2>Today so far</h2>
-      <div class="stats">
-        <div class="stat hot"><b id="sFocus">0m</b>focused</div>
-        <div class="stat"><b id="sTasks">0</b>tasks done</div>
-        <div class="stat"><b id="sSess">0</b>sessions</div>
-        <div class="stat"><b id="sOnTrack">–</b>on track during focus</div>
-      </div>
-      <div class="moment" id="moment" aria-live="polite">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 id="mTitle">A little moment</h3><button class="ghost" id="mNext">Another</button></div>
-        <p id="mBody"></p>
-        <div id="mUi" class="act"></div>
-      </div>
-      <div class="moment">
-        <h3>Thought parking</h3>
-        <p class="small">A distracting thought mid-focus? Park it here and deal with it on your break. Tap one to let it go.</p>
-        <form class="add" id="parkForm"><input id="parkIn" placeholder="e.g. Reply to that message" autocomplete="off" aria-label="Thought to park"><button type="submit">Park</button></form>
-        <div class="parked" id="parked"></div>
-      </div>
-      <h3 style="margin:24px 0 10px">Small wins</h3>
-      <ul class="feed" id="winFeed"></ul>
-    </div>
+<dialog id="dayDlg" aria-labelledby="dayTitle">
+  <div class="close">
+    <h2 id="dayTitle">Close the day</h2>
+    <div><span>Mood</span><div class="scale" id="moodS" role="group" aria-label="Mood, 1 to 5"></div></div>
+    <div><span>Energy</span><div class="scale" id="enS" role="group" aria-label="Energy, 1 to 5"></div></div>
+    <label>One line about today <input id="jNote" placeholder="What happened, how it felt" autocomplete="off"></label>
+    <label>First 3 tasks for tomorrow<input id="tm1" placeholder="1." autocomplete="off"><input id="tm2" aria-label="Second task for tomorrow" placeholder="2." autocomplete="off"><input id="tm3" aria-label="Third task for tomorrow" placeholder="3." autocomplete="off"></label>
+    <div class="acts end"><button type="button" class="btn" id="dayCancel">Not yet</button><button type="button" class="btn main" id="btnClose">Save and close the day</button></div>
   </div>
-</section>
+</dialog>
 
-<!-- COACH -->
-<section class="view" id="v-coach">
-  <div class="wrap coach">
-    <div>
-      <h1>Your coach</h1>
-      <p class="small" id="coachNote">Your coach is an AI model running on this PC. It sees your tasks, focus time, habits and sleep rhythm, and can add tasks for you.</p>
-      <p class="banner" id="coachOff" hidden></p>
-      <div class="log" id="log" aria-live="polite"></div>
-      <form class="compose" id="chatForm">
-        <textarea id="chatIn" placeholder="How's it going? What's in your way?" aria-label="Message to coach"></textarea>
-        <button type="button" class="mic" id="btnMic" aria-pressed="false" title="Speak (transcribed on this PC)">Speak</button>
-        <button class="pri" type="submit" id="btnSend">Send</button>
-      </form>
-      <p class="small" id="micNote"></p>
-      <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:10px" id="speakWrap"><input type="checkbox" id="speakOn" style="width:22px;min-height:22px"> Read replies aloud</label>
-    </div>
-    <aside class="quick">
-      <h3>Start with</h3>
-      <button data-q="Plan my day now from my data, without asking me questions. Add 3 to 5 focused tasks.">Plan my day</button>
-      <button data-q="I'm procrastinating right now and can't start. Help me get going in the next 2 minutes.">I can't get started</button>
-      <button data-q="Review my day honestly: what went well, where I lost time, and one change for tomorrow.">Review my day</button>
-      <button data-q="Look at my wake and sleep times this week and give me a concrete plan to fix my sleep schedule.">Fix my sleep</button>
-      <button data-q="I just finished something. Help me celebrate it and pick the next step.">Celebrate a win</button>
-    </aside>
-  </div>
-</section>
-
-<!-- BREAK -->
-<section class="view" id="v-break">
-  <div class="bhero"><div class="wrap">
-    <div>
-      <h1>Take a real break</h1>
-      <p>Rest your eyes, move, or feed your mind with something worth it. Steady calls you back when it's over.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">
-        <button class="pri" data-b="5">5 min break</button>
-        <button data-b="10">10 min</button>
-        <button data-b="20">20 min</button>
-        <button id="btnBreathe">Breathe with me</button>
-      </div>
-      <p id="breakState" style="font-weight:600;font-size:22px;margin-top:18px"></p>
-    </div>
-    <div class="breath" id="breath"><i id="bball"></i><b id="btext">Ready</b></div>
-  </div></div>
-  <div class="wrap">
-    <div class="playrow">
-      <div class="moment" id="pzCard"></div>
-      <div class="moment">
-        <h3>Quick games</h3>
-        <p class="small" id="gameNote"></p>
-        <div class="games" id="games">
-          <button type="button" data-game="memory">Memory match<small></small></button>
-          <button type="button" data-game="reaction">Reaction test<small></small></button>
-        </div>
-      </div>
-    </div>
-    <details class="pzbox">
-      <summary>My puzzles <span class="small" id="pzCount"></span></summary>
-      <p class="small">Each break suggests one ticked puzzle, and never the same one twice in a day. Untick one to pause it, or remove it for good.</p>
-      <form class="add pzadd" id="pzForm">
-        <input id="pzName" placeholder="Puzzle name" autocomplete="off" aria-label="Puzzle name" maxlength="80" required>
-        <input id="pzUrl" placeholder="Link (leave empty for an offline puzzle)" autocomplete="off" aria-label="Puzzle link">
-        <input id="pzDesc" placeholder="Short note (optional)" autocomplete="off" aria-label="Short note" maxlength="140">
-        <button class="pri" type="submit">Add</button>
-      </form>
-      <p class="small" id="pzMsg" role="status"></p>
-      <ul class="pzlist" id="pzList"></ul>
-      <button type="button" id="pzRestore" hidden>Bring back removed originals</button>
-    </details>
-    <div class="cats" id="cats"></div>
-    <div class="fresh">
-      <h2>Ideas for this break</h2>
-      <p class="small">Your on-device coach suggests topics that fit your interests (set in Settings). Each opens a YouTube search in your browser; the suggestion itself never leaves this PC.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <select id="freshLen" style="width:auto" aria-label="Break length"><option value="10">About 10 min</option><option value="20">About 20 min</option><option value="45">A longer listen</option></select>
-        <button class="pri" id="btnFresh">Suggest ideas</button>
-      </div>
-      <ul class="feed" id="freshList" style="margin-top:14px"></ul>
-    </div>
-  </div>
-</section>
-
-<!-- PROGRESS -->
-<section class="view" id="v-progress">
-  <div class="wrap">
-    <div class="phero">
-      <div class="stat hot"><b id="pLevel">1</b>level <span class="small" id="pXp"></span></div>
-      <div class="stat"><b id="pStreak">0</b>day streak</div>
-      <div class="stat"><b id="pWeek">0h</b>focused this week</div>
-      <div class="stat"><b id="pWake">–</b>on-time wake-ups this week</div>
-    </div>
-    <h2>Focus minutes, last 14 days</h2>
-    <div class="bars" id="bars"></div>
-    <div class="xl" id="barsX"></div>
-    <div class="two" style="margin-top:36px">
-      <div>
-        <h2>Sleep rhythm</h2>
-        <p class="small">Blue is asleep, from bedtime to wake-up. The orange line is your target wake time.</p>
-        <div class="rows" id="sleepRows"></div>
-        <h2 style="margin-top:32px">Mood and energy</h2>
-        <p class="small">From your "Close the day" check-ins. Dark is mood, light is energy.</p>
-        <div class="rows" id="moodRows"></div>
-        <h2 style="margin-top:32px">Last 12 weeks</h2>
-        <p class="small">Each square is a day; darker means closer to your focus goal.</p>
-        <div class="heat" id="heat"></div>
-      </div>
-      <div>
-        <h2>Victory wall</h2>
-        <ul class="feed" id="wall"></ul>
-        <button id="btnWeek" style="margin-top:16px">Write my weekly review</button>
-        <div class="review" id="review" hidden></div>
-        <h2 style="margin-top:32px">Badges</h2>
-        <div class="badges" id="badges"></div>
-      </div>
-    </div>
-  </div>
-</section>
-</main>
-
-<footer><div class="wrap" id="saveNote">Loading your data…</div></footer>
+<dialog id="pzDlg" aria-labelledby="pzTitle">
+  <div class="head"><h2 id="pzTitle">My puzzles</h2><button type="button" class="btn" id="pzClose">Done</button></div>
+  <p class="small" id="pzCount"></p>
+  <form class="pzadd" id="pzForm">
+    <input id="pzName" placeholder="Puzzle name" autocomplete="off" aria-label="Puzzle name" maxlength="80" required>
+    <input id="pzUrl" placeholder="Link (leave empty for an offline puzzle)" autocomplete="off" aria-label="Puzzle link">
+    <input id="pzDesc" placeholder="Short note (optional)" autocomplete="off" aria-label="Short note" maxlength="140">
+    <button class="btn main" type="submit">Add</button>
+  </form>
+  <p class="small" id="pzMsg" role="status"></p>
+  <ul class="pzlist" id="pzList"></ul>
+  <button type="button" class="btn" id="pzRestore" hidden>Bring back removed originals</button>
+</dialog>
 
 <dialog id="dlg">
   <form id="setForm" method="dialog">
-    <h2>Your rhythm</h2>
+    <h2>Settings</h2>
     <label>Wake-up target <input type="time" id="fWake" value="07:00"></label>
     <label>Bedtime target <input type="time" id="fSleep" value="23:30"></label>
     <label>Daily focus goal (minutes) <input type="number" id="fGoal" min="15" max="720" step="15" value="180"></label>
     <label>What you're working towards <input id="fGoals" placeholder="e.g. Land an ML internship, finish DSA sheet"></label>
     <label>Break interests <input id="fInt" placeholder="e.g. AI agents, startups, philosophy, fitness"></label>
     <h3>Reminders</h3>
-    <p class="small" style="margin-top:-6px">Desktop notifications while Steady is open.</p>
     <label class="chk"><input type="checkbox" id="rWake" checked> Wake-up nudge at my wake time</label>
     <label class="chk"><input type="checkbox" id="rWind" checked> Wind-down 45 min before bedtime</label>
     <label class="chk"><input type="checkbox" id="rBed" checked> Bedtime: close the day and sleep</label>
     <label class="chk"><input type="checkbox" id="rStretch" checked> Stand up after 50 min of focus</label>
     <h3>Coach</h3>
-    <label>AI model (via Ollama, on this PC)
+    <label id="modelRow">AI model
       <select id="pModel"></select></label>
     <label>What the coach can see
       <select id="pCoach"><option value="full">My tasks, habits, notes and stats</option><option value="totals">Only totals: no task names or notes</option><option value="off">Turn the coach off</option></select></label>
     <label>Read-aloud voice
       <select id="pVoiceName"></select></label>
-    <h3>Runs on this PC</h3>
-    <div class="priv" id="localStatus">Checking…</div>
+    <div id="missing" hidden><h3>Still to set up</h3><div class="priv" id="missingList"></div></div>
     <h3>Your data</h3>
-    <p class="small" style="margin-top:-6px" id="dataPath"></p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" id="btnBackup">Copy backup</button>
-      <button type="button" id="btnRestoreOpen">Restore</button>
-      <button type="button" id="btnWipe">Delete all my data</button>
+    <div class="acts">
+      <button type="button" class="btn" id="btnBackup">Copy backup</button>
+      <button type="button" class="btn" id="btnRestoreOpen">Restore</button>
+      <button type="button" class="btn" id="btnWipe">Delete all my data</button>
     </div>
     <div id="restoreBox" hidden style="margin-top:10px">
       <textarea id="restoreIn" rows="4" aria-label="Paste backup"></textarea>
-      <button type="button" id="btnRestore" style="margin-top:6px">Restore this backup</button>
+      <button type="button" class="btn" id="btnRestore">Restore this backup</button>
     </div>
     <p class="small" id="dataMsg"></p>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
-      <button type="button" id="setCancel">Cancel</button>
-      <button class="pri" type="submit">Save</button>
+    <div class="acts end">
+      <button type="button" class="btn" id="setCancel">Cancel</button>
+      <button class="btn main" type="submit">Save</button>
     </div>
   </form>
 </dialog>
+
 
 <dialog id="play" aria-labelledby="playTitle">
   <div class="playhead"><h2 id="playTitle"></h2><span class="chip" id="playTime" hidden></span></div>
   <p id="playMsg" aria-live="polite"></p>
   <div class="prog" id="playProg"><i></i></div>
-  <div class="stage" id="stage" tabindex="0" autofocus></div>
-  <div class="playbar"><button type="button" id="playClose">Close</button><button type="button" class="pri" id="playMain"></button></div>
+  <div class="board" id="stage" tabindex="0" autofocus></div>
+  <div class="playbar"><button type="button" class="btn" id="playClose">Close</button><button type="button" class="btn main" id="playMain"></button></div>
 </dialog>
 
-<div class="toast" id="toast" role="status"></div>
-<canvas id="fx"></canvas>
 
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="i-tree" viewBox="0 0 24 24"><path d="M12 21v-8M12 16l3.500-2.500M7 14a4.500 4.500 0 0 1-.6-8.900A5.800 5.800 0 0 1 17.500 5 4.500 4.500 0 0 1 17 14z"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M6 4.500h12A2.500 2.500 0 0 1 20.500 7v7a2.500 2.500 0 0 1-2.500 2.500h-6.500L7 20v-3.500H6A2.500 2.500 0 0 1 3.500 14V7A2.500 2.500 0 0 1 6 4.500zM8 9h8M8 12.200h5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M11 6.500h9M11 12h9M11 17.500h9M4 6.500l1.500 1.500L8.300 5M4 12l1.500 1.500 2.800-3M4 17.500L5.500 19l2.800-3"/></symbol><symbol id="i-loop" viewBox="0 0 24 24"><path d="M4.500 11a7.500 7.500 0 0 1 13.200-4L19.500 9M19.500 4.500V9H15M19.500 13a7.500 7.500 0 0 1-13.200 4L4.500 15M4.500 19.500V15H9"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.500V6.500l10-2v11"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></symbol><symbol id="i-cam" viewBox="0 0 24 24"><path d="M5.500 6.500h8A2.500 2.500 0 0 1 16 9v6a2.500 2.500 0 0 1-2.500 2.500h-8A2.500 2.500 0 0 1 3 15V9a2.500 2.500 0 0 1 2.500-2.500zM16 11l5-3v8l-5-3"/></symbol>
+<symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9.500 7V5.500a2 2 0 1 1 4 0V7H17v3.500h1.300a2 2 0 1 1 0 4H17V19H6v-4.500h1.300a2 2 0 1 0 0-4H6V7z"/></symbol><symbol id="i-pad" viewBox="0 0 24 24"><path d="M7.500 7.500h9a4.500 4.500 0 0 1 4.300 5.700l-.9 3.300a2.200 2.200 0 0 1-3.900.7L14.300 15H9.700L8 17.200a2.200 2.200 0 0 1-3.900-.7l-.9-3.300a4.500 4.500 0 0 1 4.300-5.700zM8.200 9.800v3M6.700 11.300h3M15.300 11.300h2"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4c.8 4.600 3.300 7.100 8 8-4.700.9-7.200 3.400-8 8-.8-4.600-3.300-7.100-8-8 4.700-.9 7.200-3.400 8-8z"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M10.200 8.700v6.600l5.300-3.300z"/></symbol>
+<symbol id="i-cup" viewBox="0 0 24 24"><path d="M8 4.500h8v5a4 4 0 0 1-8 0zM8 6H4.500c0 3 1.200 4.500 3.800 4.800M16 6h3.500c0 3-1.200 4.500-3.800 4.800M12 13.500v3.200M8.500 19.500h7l-1-2.800h-5z"/></symbol>
+<symbol id="i-lotus" viewBox="0 0 24 24"><path d="M12 19c-4-2.500-4-9 0-14 4 5 4 11.500 0 14zM12 19c-5 1-9-2-9.500-7 2.500-.5 4.500.3 6 1.700M12 19c5 1 9-2 9.500-7-2.500-.5-4.500.3-6 1.700"/></symbol>
+<symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 20v-6M9.300 20V9M14.700 20v-8M20 20V4"/></symbol>
+<symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 8q3-4 6 0t6 0 6 0M3 16q3-4 6 0t6 0 6 0"/></symbol>
+<symbol id="i-lamp" viewBox="0 0 24 24"><path d="M7.700 18.500h8.600l2.500-9.200c.8-3.200-2.600-6-6.800-6s-7.600 2.800-6.800 6zM10.300 18.500c-1.500-5.400-1.200-11.200 1.700-15.200 2.900 4 3.200 9.800 1.700 15.200M12 21.200v.1"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c-4 0-6.500-2.700-6.500-6.300C5.500 10 10 8.500 10.500 3c4 2 8 6.500 8 11.700C18.500 18.300 16 21 12 21z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6-4.400-4.200 6-.8z"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol><symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-1.700-5-2-8-1.500V18c3-.5 6-.2 8 1.500 2-1.700 5-2 8-1.500V4.500C17 4 14 4.300 12 6zM12 6v13.500"/></symbol>
+<symbol id="i-run" viewBox="0 0 24 24"><path d="M3 12h4l2.500-7 5 14 2.500-7h4"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4 7 7 0 0 0 20 14.500z"/></symbol>
+<symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 14a4.500 4.500 0 0 1 .3-9A6 6 0 0 1 18.500 7 3.600 3.600 0 0 1 17.500 14zM8 17.500l-1 3M12.500 17.500l-1 3M17 17.500l-1 3"/></symbol>
+<symbol id="i-mist" viewBox="0 0 24 24"><path d="M4 8h12M8 12h12M4 16h10M18 16h2M19 8h1"/></symbol><symbol id="i-bug" viewBox="0 0 24 24"><path d="M12 9v11M12 20c-3 0-4.500-2.500-4.500-5.500S9 9 12 9s4.500 2.500 4.500 5.500S15 20 12 20zM10 9c-.5-2-1.500-3.500-3.500-4.500M14 9c.5-2 1.500-3.500 3.500-4.500"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3.500a3 3 0 0 1 3 3V11a3 3 0 0 1-6 0V6.500a3 3 0 0 1 3-3zM6 11a6 6 0 0 0 12 0M12 17v3.500"/></symbol>
+<symbol id="i-speak" viewBox="0 0 24 24"><path d="M4.500 9.500v5H8l4.500 3.700V5.800L8 9.500zM15.800 9.200a4 4 0 0 1 0 5.600M18.300 6.700a7.500 7.500 0 0 1 0 10.600"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/></symbol>
+</defs></svg>
 <script type="module" src="app.js"></script>
 </body>
 </html>

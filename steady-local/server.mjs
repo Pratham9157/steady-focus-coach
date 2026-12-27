@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { readFile, writeFile, rename, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
-import { join, normalize, extname, dirname, sep } from 'node:path';
+import { join, normalize, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
@@ -22,7 +22,7 @@ const MOUNTS = [
   ['/', join(ROOT, 'app/')],
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
   '.onnx': 'application/octet-stream', '.task': 'application/octet-stream', '.tflite': 'application/octet-stream', '.data': 'application/octet-stream' };
 
 // The page may only talk to this server: no outside scripts, fonts, images or network calls.
@@ -63,20 +63,18 @@ async function status() {
   const out = {
     vision: has('mediapipe/face_landmarker.task') && has('mediapipe/efficientdet_lite0.tflite'),
     voice: has('Xenova/whisper-base.en/onnx/encoder_model_quantized.onnx') && has('Xenova/whisper-base.en/onnx/decoder_model_merged_quantized.onnx'),
-    ollama: false, models: [], dataFile: STATE,
+    ollama: false, installed: existsSync(join(process.env.LOCALAPPDATA || '', 'Programs/Ollama/ollama.exe')), models: [],
   };
   try {
-    const r = await fetch(OLLAMA + '/api/tags', { signal: AbortSignal.timeout(1500) });
+    const r = await fetch(OLLAMA + '/api/tags', { signal: AbortSignal.timeout(3000) });
     if (r.ok) { out.ollama = true; out.models = ((await r.json()).models || []).map(m => m.name); }
   } catch {}
   return out;
 }
 
-async function proxyOllama(req, res, path) {
-  if (!['/api/chat', '/api/generate', '/api/tags'].includes(path)) return send(res, 404, { error: 'not allowed' });
+async function askOllama(req, res) {
   try {
-    const body = req.method === 'POST' ? await readBody(req, 2e6) : undefined;
-    const r = await fetch(OLLAMA + path, { method: req.method, body, headers: { 'Content-Type': 'application/json' } });
+    const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', body: await readBody(req, 2e6), headers: { 'Content-Type': 'application/json' } });
     res.writeHead(r.status, { ...SECURITY, 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
     if (!r.body) return res.end();
     for await (const chunk of r.body) res.write(chunk);
@@ -117,8 +115,7 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'DELETE') { await rm(DATA, { recursive: true, force: true }); return send(res, 200, { ok: true }); }
     }
     if (p === '/api/status') return send(res, 200, await status());
-    if (p === '/api/backups') { await mkdir(BACKUPS, { recursive: true }); return send(res, 200, (await readdir(BACKUPS)).sort().reverse()); }
-    if (p.startsWith('/ollama/')) return proxyOllama(req, res, p.slice(7));
+    if (p === '/ollama/api/chat' && req.method === 'POST') return askOllama(req, res);
     if (req.method === 'GET' || req.method === 'HEAD') return serveFile(req, res, p);
     send(res, 405, 'method not allowed', 'text/plain');
   } catch (e) { send(res, 500, { error: String(e.message || e) }); }

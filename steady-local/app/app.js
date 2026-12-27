@@ -1,5 +1,8 @@
 import {PUZZLES} from './puzzles.js';
 import {GAMES,warmUp} from './games.js';
+import {Lake} from './scene.js';
+import {QUOTES,praise} from './words.js';
+import {SHOW_NAMES,hitsOf,prepare,playMusic,stopMusic} from './cheer.js';
 {
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,50 +14,60 @@ const minOf=str=>{const [h,m]=str.split(':').map(Number);return h*60+m};
 const since4=ts=>{const d=new Date(ts);return (d.getHours()*60+d.getMinutes()-240+1440)%1440};
 const uid=()=>Math.random().toString(36).slice(2,9);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ic=n=>`<svg class="i" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const mmss=t=>{t=Math.max(0,Math.ceil(t));return pad(Math.floor(t/60))+':'+pad(t%60)};
+const mid=e=>{const b=e.getBoundingClientRect();return{x:b.left+b.width/2,y:b.top+b.height/2,w:b.width*.6,h:b.height*.6}};
 
 /* ---------- state ---------- */
 const DEF={wake:'07:00',sleep:'23:30',goal:180,goals:'',interests:'AI, tech, startups, self-improvement'};
-let profile={...DEF}, hasProfile=false;
+let profile={...DEF}, view='today';
 const days={};
-const blankDay=k=>({date:k,tasks:[],sessions:[],wins:[],checks:[]});
+const blankDay=k=>({date:k,tasks:[],sessions:[],wins:[]});
 const day=(k=dayKey())=>days[k]||(days[k]=blankDay(k));
 
+/* ---------- the panels: one for each menu, each in its own place at the left or the right ---------- */
+const panels=[...document.querySelectorAll('.panel')],box=id=>$('p-'+id);
+const shown={today:[],coach:[],break:[],progress:[]},openers={}; // which are open on each page, in the order you opened them. None at the start
+for(const s of panels){
+  const id=s.dataset.p,parts=document.createElement('div');parts.className='parts';parts.append(...s.childNodes);s.id='p-'+id;s.tabIndex=-1;s.setAttribute('aria-labelledby','t-'+id);
+  s.innerHTML=`<div class="head"><h2 id="t-${id}">${s.dataset.title}</h2><button type="button" class="link sq" data-close="${id}" aria-label="Close" title="Close">${ic('x')}</button></div>`;s.append(parts);
+}
+const title=(id,t)=>{const h=$('t-'+id);if(h.textContent!==t)h.textContent=t};
+
 /* ---------- storage: one JSON file on this PC, through the local server ---------- */
-const LOCAL_DEF={coach:'full',model:'',voiceName:'',rWake:true,rWind:true,rBed:true,rStretch:true};
+const LOCAL_DEF={coach:'full',model:'',voiceName:'',rWake:true,rWind:true,rBed:true,rStretch:true,look:'afterglow',vic:70,seen:[],said:[],noTip:false}; // noTip: no more hints about the AI coach. look: colours. vic: volume of the victory music. seen, said: shows and quotes you already had in this round
 let priv={...LOCAL_DEF};
 let puzzles=PUZZLES.map(p=>({...p})),best={}; // your puzzle list, and your best game scores
 let loaded=false,saveT=0,saving=false,again=false,seenBadges=null;
-const note=t=>$('saveNote').textContent=t;
-const stateText=()=>JSON.stringify({app:'steady',v:2,profile,hasProfile,days,settings:priv,badges:seenBadges,puzzles,best,chat:chat.slice(-30)});
+const note=t=>{const n=$('saveNote');n.hidden=!t;if(n.textContent!==t)n.textContent=t}; // only speaks up when saving fails
+const stateText=()=>JSON.stringify({app:'steady',v:2,profile,days,settings:priv,badges:seenBadges,puzzles,best,chat:chat.slice(-30)});
 function save(){if(!loaded)return;clearTimeout(saveT);saveT=setTimeout(flush,600)}
 async function flush(){
   if(saving){again=true;return}
   saving=true;
-  try{const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:stateText()});if(!r.ok)throw 0;note('Saved on this PC. Nothing leaves your computer.')}
+  try{const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:stateText()});if(!r.ok)throw 0;note('')}
   catch(e){note('Could not save. Is the Steady server window still open?')}
   saving=false;if(again){again=false;flush()}
 }
-const saveDay=()=>save();
 async function boot(){
   render();
   try{
     const o=await (await fetch('/api/state')).json();
     if(o&&o.app==='steady'){
-      Object.assign(profile,o.profile||{});hasProfile=!!o.hasProfile;
+      Object.assign(profile,o.profile||{});
       for(const k of Object.keys(o.days||{}))days[k]={...blankDay(k),...o.days[k]};
       Object.assign(priv,o.settings||{});seenBadges=o.badges||null;if(Array.isArray(o.chat))chat=o.chat;
       if(Array.isArray(o.puzzles))puzzles=o.puzzles;Object.assign(best,o.best||{});
     }
-    loaded=true;carry();drawChat();applyLocal();render();
-    note('Saved on this PC. Nothing leaves your computer.');
+    loaded=true;carry();drawChat();applyLocal();applyLook(priv.look);$('vicVol').value=priv.vic??70;render();tuneUp();rehearse();
+    note('');
   }catch(e){note('Could not reach the Steady server. Start Steady with start.bat.')}
 }
 // tomorrow's top 3 from yesterday become today's first tasks, once
 function carry(){
   const k=dayKey(),y=days[dayKey(Date.now()-864e5)],d=day(k);
   if(d.carried||!y||!(y.tomorrow||[]).length)return;
-  y.tomorrow.forEach(t=>d.tasks.push({id:uid(),t,done:false}));d.carried=true;saveDay(k);render();
-  toast('Your top 3 from last night are on today\'s list.');
+  y.tomorrow.forEach(t=>d.tasks.push({id:uid(),t,done:false}));d.carried=true;save();render();
 }
 setInterval(()=>{if(loaded)carry()},600000);
 
@@ -75,30 +88,57 @@ const totalXp=()=>Object.values(days).reduce((a,d)=>a+xpOf(d),0);
 const level=xp=>Math.floor(Math.sqrt(xp/60))+1;
 
 /* ---------- celebrations ---------- */
-const CHEERS=['That counts. Seriously.','One more brick in the wall you are building.','Momentum unlocked.','Future you says thanks.','Small win, real progress.','You said you would, and you did.','Proof that you can. Keep it rolling.'];
 let toastT;
 function toast(msg,ms=3800){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),ms)}
-function win(text,big){
-  const d=day();d.wins.unshift({at:Date.now(),text});saveDay();
-  toast(text+'  '+CHEERS[Math.floor(Math.random()*CHEERS.length)]);
-  confetti(big?160:70);render();
-}
-const fx=$('fx'),cx=fx.getContext('2d');let parts=[],raf=0;
-function confetti(n){
-  if(reduce)return;
-  fx.width=innerWidth;fx.height=innerHeight;
-  const cols=['#f4c27a','#8cc7d8','#f2b5c4','#74b383','#fff4e0'];
-  for(let i=0;i<n;i++)parts.push({x:innerWidth/2,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:Math.random()*-12-4,r:Math.random()*6+4,c:cols[i%5],a:Math.random()*6,life:90+Math.random()*40});
-  if(!raf)raf=requestAnimationFrame(tick);
-}
-function tick(){
-  cx.clearRect(0,0,fx.width,fx.height);
-  parts=parts.filter(p=>p.life-->0);
-  for(const p of parts){p.vy+=.35;p.x+=p.vx;p.y+=p.vy;p.a+=.2;cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.fillStyle=p.c;cx.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);cx.restore()}
-  raf=parts.length?requestAnimationFrame(tick):0;
+// big: something larger than one task. quiet: a finished session, which gets its own celebration
+function win(text,big,quiet){
+  const d=day();d.wins.unshift({at:Date.now(),text});save();
+  if(!quiet){toast(text);chime(!big)}
+  render();
 }
 let actx;
-function chime(){try{actx=actx||new AudioContext();[523,659,784].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,actx.currentTime+i*.15);g.gain.exponentialRampToValueAtTime(.2,actx.currentTime+i*.15+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+i*.15+.6);o.connect(g).connect(actx.destination);o.start(actx.currentTime+i*.15);o.stop(actx.currentTime+i*.15+.7)})}catch(e){}}
+function chime(small){try{actx=actx||new AudioContext();const v=small?.07:.16;(small?[659,988]:[523,659,784]).forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*.13;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.9);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+1)})}catch(e){}}
+// victory music. Without a click since the app opened, the browser keeps sound off, and the show runs without it
+async function tune(name){
+  const v=(priv.vic??70)/100;if(!v)return;
+  try{actx=actx||new AudioContext();await Promise.race([actx.resume(),new Promise(ok=>setTimeout(ok,400))]);if(actx.state!=='running')return;
+    duck(true);if(!await playMusic(actx,name,v,()=>duck(false)))duck(false)}catch(e){console.error(e);duck(false)}
+}
+/* A session you finish is the only thing that starts this: music, a show on the lake, and what you did in large letters.
+   Each show comes once before any comes again. If you can't see the window, the music plays on time and the show waits for you to look. */
+let party=0,partyT=0,waiting=null,upNext='',later=[];
+function planShow(){
+  if(!upNext){const seen=priv.seen||[];let left=SHOW_NAMES.filter(n=>!seen.includes(n));if(!left.length){left=SHOW_NAMES.filter(n=>n!==seen.at(-1));priv.seen=[]}upNext=left[Math.floor(Math.random()*left.length)]}
+  return upNext;
+}
+function celebrate(min,task,goalHit,k){
+  const name=planShow(),d=day(k),n=streak(),same=k===dayKey();
+  priv.seen=[...(priv.seen||[]),name];upNext='';save();
+  wonText(goalHit?'You reached your goal for '+(same?'today':'that day'):'Session complete','+'+min+' min',(task?'“'+task+'”. ':'')+`${focusMin(d)} of ${+profile.goal||180} minutes ${same?'today':'that day'}`+(n>1?`, ${n} days in a row.`:'.'));
+  if(document.hidden){waiting={name,at:Date.now()};tune(name)}else startShow(name,true);
+}
+function wonText(top,big,sub){$('wonTop').textContent=top;$('wonBig').textContent=big;$('wonSub').textContent=sub}
+async function startShow(name,music){
+  const id=++party;tip('');for(const x of document.querySelectorAll('dialog[open]'))x.close();
+  if(view!=='today'){history.replaceState(null,'','#today');go('today')}tidy();$('timerBox').hidden=true;$('won').hidden=false;document.body.classList.add('party');clearTimeout(partyT);scrollTo(0,0);
+  const sub=$('wonSub').textContent,slow=setTimeout(()=>{if(id===party)$('wonSub').textContent='The orchestra is tuning…'},350); // only if the session was so short that the music isn't ready
+  if(music)await Promise.race([tune(name),new Promise(ok=>setTimeout(ok,6000))]); // the show starts with the first note
+  clearTimeout(slow);if(id!==party||$('won').hidden)return;$('wonSub').textContent=sub;
+  partyT=setTimeout(calm,Math.max(9,Lake.cheer(name,hitsOf(name))||0)*1000+3500);
+}
+// after the show the controls come back, but what you did stays on the screen until you choose what is next
+function calm(){document.body.classList.remove('party');later.splice(0).forEach(f=>f())}
+const inParty=()=>document.body.classList.contains('party');
+function endShow(stop){
+  if($('won').hidden)return;coachTip(900);clearTimeout(partyT);party++;if(stop){stopMusic();Lake.hush()}
+  const had=$('won').contains(document.activeElement);$('won').hidden=true;$('timerBox').hidden=false;paint();if(had)$('btnGo').focus();calm();
+}
+$('wonOk').addEventListener('click',()=>endShow(true));
+$('wonBreak').addEventListener('click',()=>{endShow(true);location.hash='break';startBreak(5)});
+$('wonAgain').addEventListener('click',()=>{endShow(true);startTimer('focus',lenMin,cur)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!waiting)return;const w=waiting;waiting=null;startShow(w.name,Date.now()-w.at>20000)}); // much later the music comes again too
+$('vicVol').addEventListener('input',e=>{priv.vic=+e.target.value;save()});
+
 
 /* ---------- timer ---------- */
 let timer=null; // {kind,len(sec),start,task,next}; next = minutes a 2-minute start grows into
@@ -107,88 +147,152 @@ try{timer=JSON.parse(localStorage.getItem('steady.timer')||'null')}catch(e){}
 const keepTimer=()=>{try{localStorage.setItem('steady.timer',JSON.stringify(timer))}catch(e){}};
 function startTimer(kind,min,task,next){
   try{actx=actx||new AudioContext();actx.resume()}catch(e){}
-  timer={kind,len:min*60,start:Date.now(),task:task||'',...(next?{next,easy:true}:{})};keepTimer();$('breakState').textContent='';paint();
+  timer={kind,len:min*60,start:Date.now(),task:task||'',...(next?{next,easy:true}:{})};keepTimer();endShow(true);if(kind==='focus'){tip('');tidy()}paint();
+  if(kind==='focus'){scrollTo(0,0);setTimeout(tuneUp,1500)}
 }
+// get the orchestra ready early, so that the music starts with the last second
+function tuneUp(){if(!timer||timer.kind!=='focus'||!(priv.vic??70))return;prepare(planShow())}
 // "Just 2 minutes" ran out and you're still here: carry on into a full session, same start time
 function growTimer(){
   timer.len=timer.next*60;delete timer.next;keepTimer();chime();
-  const m='Two minutes done. The hard part is over, so keep going. Finish whenever you like; it all counts.';
+  const m='Two minutes done. Keep going, or press Finish.';
   toast(m,7000);if(document.hidden)notify('You started',m);paint();
 }
 function endTimer(completed){
   if(!timer||!loaded)return; // before the saved data loads, a finished session would be overwritten
   const t=timer;timer=null;keepTimer();
-  const min=Math.round(Math.min(Date.now()-t.start,t.len*1000)/60000);
-  if(min>=1){const d=day(dayKey(t.start));d.sessions.push({start:t.start,min,kind:t.kind,task:t.task});saveDay(dayKey(t.start))}
+  const min=Math.round(Math.min(Date.now()-t.start,t.len*1000)/60000),goal=+profile.goal||180,had=focusMin(day(dayKey(t.start)));
+  if(min>=1){const d=day(dayKey(t.start));d.sessions.push({start:t.start,min,kind:t.kind,task:t.task});save()}
   if(t.kind==='focus'){
-    if(completed){chime();if(document.hidden)notify('Session complete','Nice work. Take a short break, you earned it.');win(`Finished a ${min}-minute focus session${t.task?' on "'+t.task+'"':''}.`,true);nextMoment(true)}
-    else if(min>=10)win(`Put in ${min} focused minutes.`);
+    const goalHit=had<goal&&had+min>=goal;
+    if(completed){if(document.hidden)notify(goalHit?'Goal reached':'Session complete','Time for a short break.');win(`Finished a ${min}-minute focus session${t.task?' on "'+t.task+'"':''}.`,true,true);celebrate(min,t.task,goalHit,dayKey(t.start))}
+    else if(goalHit)win(`Put in ${min} focused minutes and reached your goal for today.`,true);
+    else if(min>=10)win(`Put in ${min} focused minutes.`,true);
     else if(t.easy&&min>=2)win(`Got started, and put in ${min} minutes.`);
     else render();
+    if(!completed)coachTip(4200);
   }else{
     if(GAMES[playing])$('play').close();
-    chime();if(document.hidden)notify('Break over','Back to it, refreshed. Pick your next task.');$('breakState').textContent='Break over. Back to it, refreshed.';
-    toast('Break over. Pick your next task and start a session.');render();
+    chime();if(document.hidden)notify('Break over','Back to focus.');
+    toast('Break over.');render();if(view==='break')location.hash='today';
   }
+}
+// digits that roll to their next value. A screen reader gets the plain text
+function roll(el,text){
+  if(el.dataset.v===text)return;const cs=[...text];
+  if(el.dataset.n!==String(cs.length)){el.dataset.n=cs.length;el.innerHTML=cs.map(c=>/\d/.test(c)?`<span class="dg" aria-hidden="true"><span>${[...'0123456789'].map(d=>`<b>${d}</b>`).join('')}</span></span>`:`<span class="colon" aria-hidden="true">${esc(c)}</span>`).join('')+'<span class="sr"></span>'}
+  el.dataset.v=text;cs.forEach((c,i)=>{if(/\d/.test(c))el.children[i].firstChild.style.transform=`translateY(${-c}em)`});el.lastChild.textContent=text;
 }
 function paint(){
-  const goBtn=$('btnGo'),stop=$('btnStop'),inFocus=!!timer&&timer.kind==='focus';
-  $('easyRow').hidden=inFocus;
+  const inFocus=!!timer&&timer.kind==='focus',inBreak=!!timer&&!inFocus,left=timer?Math.max(0,timer.len-(Date.now()-timer.start)/1000):0;
+  document.body.classList.toggle('zen',inFocus&&view==='today');Lake.state.warm=inFocus?1:0;
+  $('easyRow').hidden=$('scrub').hidden=!!timer;$('runRow').hidden=$('bar').hidden=!timer;$('word').hidden=!inBreak;$('btnBack').hidden=!inBreak;renderCur();
   for(const b of $('games').children)b.disabled=inFocus;
-  $('gameNote').textContent=inFocus?'These open on your break. Finish your session first.':timer?'They close when your break ends.':'Opening one starts a 5-minute break, and it closes when the break ends.';
+  $('gameNote').hidden=!inFocus;
+  for(const b of $('blen').querySelectorAll('[data-b]'))b.setAttribute('aria-pressed',String(inBreak&&timer.len===b.dataset.b*60));
+  $('breakState').textContent=inBreak?'On a break':inFocus?'A break ends your session':'How long?';
+  roll($('btime'),mmss(inBreak?left:300));
   if(timer){
-    const left=Math.max(0,timer.len-(Date.now()-timer.start)/1000);
-    $('clock').textContent=pad(Math.floor(left/60))+':'+pad(Math.floor(left%60));
-    $('clockMode').textContent=timer.next?'Just 2 minutes':inFocus?'Focus':'Break';
-    $('arc').style.strokeDashoffset=String(553*(1-left/timer.len));
-    goBtn.textContent='Restart';stop.disabled=false;
-    if(timer.kind==='break')$('playTime').textContent=($('breakState').textContent=`Break: ${pad(Math.floor(left/60))}:${pad(Math.floor(left%60))} left`);
-    if(left<=0&&loaded)timer.next?growTimer():endTimer(true);
-  }else{
-    $('clock').textContent=pad(lenMin)+':00';$('clockMode').textContent='Ready';
-    $('arc').style.strokeDashoffset='0';goBtn.textContent='Start focus';stop.disabled=true;
-  }
+    roll($('clock'),mmss(left));$('bar').firstElementChild.style.setProperty('--p',1-left/timer.len);
+    $('word').textContent='On a break';
+    $('btnStop').textContent=inBreak?'End the break':'Finish';
+    if(inBreak)$('playTime').textContent=`Break: ${mmss(left)} left`;
+    if(inFocus)grow((Date.now()-timer.start)/60000);
+    if(left<=0&&loaded){timer.next?growTimer():endTimer(true);return}
+  }else roll($('clock'),pad(lenMin)+':00');
+  skyWords(inFocus&&view==='today');
 }
-setInterval(paint,1000);
-$('lens').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;lenMin=+b.dataset.m;for(const x of $('lens').children)x.setAttribute('aria-pressed',String(x===b));paint()});
-$('btnGo').addEventListener('click',()=>{if(timer&&timer.kind==='focus')endTimer(false);startTimer('focus',lenMin,$('curTask').value)});
+/* words in the sky during a session: a quote on one side of the tree, praise on the other. New ones come every 30 minutes, and
+   no quote comes again before you had them all */
+const inWords=t=>t.split(' ').map((w,i)=>`<span style="--i:${i}">${esc(w)}</span>`).join(' ');
+let saidKey='',saidT=0;
+function skyWords(on){
+  const q=$('quote'),p=$('praise');if(!on||!loaded){if(!on){q.hidden=p.hidden=true;saidKey=''}return}
+  const half=Math.floor((Date.now()-timer.start)/18e5);
+  if(!timer.say||timer.say.half!==half){
+    let left=QUOTES.map((_,i)=>i).filter(i=>!priv.said.includes(i));if(!left.length){left=QUOTES.map((_,i)=>i).filter(i=>i!==priv.said.at(-1));priv.said=[]}
+    const n=left[Math.floor(Math.random()*left.length)],d=day(),wk=a=>{let m=0;for(let i=a;i<a+7;i++)m+=focusMin(days[dayKey(Date.now()-i*864e5)]||blankDay(''));return m};
+    const l=praise(half,{streak:streak(),minutes:focusMin(d)+half*30,tasks:tasksDone(d),better:wk(7)>0&&wk(0)>wk(7)}).filter(t=>t!==timer.say?.praise);
+    priv.said=[...priv.said,n];timer.say={half,quote:n,praise:l[Math.floor(Math.random()*l.length)]};keepTimer();save();
+  }
+  const say=timer.say,key=say.quote+say.praise;if(key===saidKey)return;const change=!!saidKey;saidKey=key;clearTimeout(saidT);
+  const show=()=>{const [t,who]=QUOTES[say.quote]||QUOTES[0];q.firstElementChild.innerHTML=inWords(t);q.lastElementChild.textContent=who;p.innerHTML=ic('spark')+inWords(say.praise);q.hidden=p.hidden=false;q.classList.remove('bye');p.classList.remove('bye')};
+  if(change){q.classList.add('bye');p.classList.add('bye');saidT=setTimeout(show,900)}else show();
+}
+const grow=(extra=0)=>Lake.grow((focusMin(day())+extra)/(+profile.goal||180));
+try{const w=new Worker('tick.js');w.onmessage=paint;w.onerror=()=>setInterval(paint,1000)}catch(e){setInterval(paint,1000)}
+/* the length of a session: drag along the ticks, or use the arrow keys */
+const TICKS=24;$('scrub').innerHTML='<i></i>'.repeat(TICKS)+[25,50,90].map(m=>`<span style="left:calc(14px + (100% - 28px)*${(m/5-1)/(TICKS-1)})">${m}</span>`).join('');
+const ticks=[...$('scrub').querySelectorAll('i')];
+function setLen(m,near){lenMin=Math.min(120,Math.max(5,Math.round(m/5)*5));const at=near??lenMin/5-1;ticks.forEach((t,i)=>{t.classList.toggle('on',i<=lenMin/5-1);t.style.setProperty('--s',.3+.7*Math.exp(-((i-at)**2)/5))});$('scrub').setAttribute('aria-valuenow',lenMin);$('scrub').setAttribute('aria-valuetext',lenMin+' minutes');if(!timer)roll($('clock'),pad(lenMin)+':00')}
+{let hold=false;const sc=$('scrub'),at=e=>{const b=sc.getBoundingClientRect();return Math.min(TICKS-1,Math.max(0,(e.clientX-b.left-14)/(b.width-28)*(TICKS-1)))};
+sc.addEventListener('pointerdown',e=>{hold=true;sc.setPointerCapture(e.pointerId);setLen((at(e)+1)*5,at(e))});
+sc.addEventListener('pointermove',e=>hold?setLen((at(e)+1)*5,at(e)):setLen(lenMin,at(e)));
+for(const n of ['pointerup','pointercancel','pointerleave'])sc.addEventListener(n,()=>{if(n!=='pointerleave')hold=false;if(!hold)setLen(lenMin)});
+sc.addEventListener('keydown',e=>{const d={ArrowRight:5,ArrowUp:5,ArrowLeft:-5,ArrowDown:-5,PageUp:25,PageDown:-25}[e.key];if(d){e.preventDefault();setLen(lenMin+d)}})}
+$('btnGo').addEventListener('click',()=>startTimer('focus',lenMin,cur));
 $('btnStop').addEventListener('click',()=>endTimer(false));
-$('btnTwo').addEventListener('click',()=>{startTimer('focus',2,$('curTask').value,lenMin);toast('Just two minutes. Do the smallest first step.')});
+$('btnTwo').addEventListener('click',()=>{startTimer('focus',2,cur,lenMin)});
 
 /* ---------- wake / sleep ---------- */
 $('btnWake').addEventListener('click',()=>{
-  const d=day();if(d.wake){toast('Already logged your wake-up at '+hm(d.wake)+'.');return}
-  d.wake=Date.now();saveDay();
-  if(wakeOk(d))win(`Up at ${hm(d.wake)}, on target.`);else{toast(`Morning. Up at ${hm(d.wake)}; target was ${profile.wake}. Start with one small task.`);render()}
+  const d=day();d.wake=Date.now();save();
+  if(wakeOk(d))win(`Up at ${hm(d.wake)}, on target.`);else{toast(`Up at ${hm(d.wake)}.`);render()}
 });
 $('btnSleep').addEventListener('click',()=>{
-  const d=day();d.sleep=Date.now();saveDay();
-  if(sleepOk(d))win(`In bed by ${hm(d.sleep)}. That's how tomorrow gets better.`);
-  else{toast(`Logged ${hm(d.sleep)}. Phone away now; tomorrow you'll thank yourself.`);render()}
+  const d=day();d.sleep=Date.now();save();
+  if(sleepOk(d))win(`In bed at ${hm(d.sleep)}, on target.`);
+  else{toast(`In bed at ${hm(d.sleep)}.`);render()}
 });
 
 /* ---------- tasks ---------- */
-const STARTERS=['Plan tomorrow in 5 minutes','30 min on my main course','Solve 2 practice problems','Read 10 pages','Tidy my desk','Go for a 15 min walk'];
-function addTask(t){t=t.trim();if(!t)return;day().tasks.push({id:uid(),t,done:false});saveDay();render()}
+function addTask(t){t=t.trim();if(!t)return;day().tasks.push({id:uid(),t,done:false});save();render()}
+let spread=false,cur='',picked=''; // cur: the task in the middle, '' when there is none. picked: the one you chose, otherwise it is the first open one
 $('addForm').addEventListener('submit',e=>{e.preventDefault();addTask($('taskIn').value);$('taskIn').value='';snap()});
-$('starters').innerHTML=STARTERS.map(s=>`<button type="button">${esc(s)}</button>`).join('');
-$('starters').addEventListener('click',e=>{const b=e.target.closest('button');if(b)addTask(b.textContent)});
-$('taskList').addEventListener('change',e=>{
-  const li=e.target.closest('li');if(!li)return;
-  const t=day().tasks.find(x=>x.id===li.dataset.id);if(!t)return;
-  t.done=e.target.checked;t.doneAt=t.done?Date.now():null;saveDay();
-  if(t.done){const left=day().tasks.filter(x=>!x.done).length;win(`Done: ${t.t}.`+(left?'':' Every task for today is finished!'),!left)}else render();
-});
 $('taskList').addEventListener('click',e=>{
-  const b=e.target.closest('button[data-del]');if(!b)return;
-  const d=day();d.tasks=d.tasks.filter(x=>x.id!==b.dataset.del);saveDay();render();
+  const li=e.target.closest('li'),t=li&&day().tasks.find(x=>x.id===li.dataset.id);if(!t)return;
+  if(e.target.closest('[data-del]')){const d=day();d.tasks=d.tasks.filter(x=>x!==t);if(picked===t.t)picked='';save();render();return}
+  if(e.target.closest('.t')){if(!t.done){picked=t.t;render()}return}
+  if(e.target.closest('.tick'))toggleTask(t,li.querySelector('.tick'));
 });
+function toggleTask(t,from){
+  t.done=!t.done;t.doneAt=t.done?Date.now():null;if(t.done&&picked===t.t)picked='';save();
+  if(t.done){flower(from);const left=day().tasks.filter(x=>!x.done).length;win(`Done: ${t.t}.`+(left?'':' Every task for today is finished!'),!left)}else render();
+}
+$('curTick').addEventListener('click',()=>{const t=curTask();if(t)toggleTask(t,$('curTick'))});
+// what you work on, in the middle of the page: tick it off there, or open the list of today
+const curName=()=>timer&&timer.kind==='focus'?timer.task||'':cur,curTask=()=>{const n=curName(),l=day().tasks.filter(t=>t.t===n);return n?l.find(t=>!t.done)||l[0]:null};
+function renderCur(){
+  const inFocus=!!timer&&timer.kind==='focus',t=curTask(),title=curName()||'What do you want to work on?',key=[title,t&&t.done].join('|');
+  $('workOn').hidden=!!timer&&(!inFocus||!curName());if($('workOn').dataset.key===key)return;$('workOn').dataset.key=key;const done=!!(t&&t.done);
+  $('curTitle').textContent=title;$('curTick').hidden=!t;$('curOpen').firstElementChild.style.display=t?'none':'';$('workOn').classList.toggle('done',done);
+  $('curTick').setAttribute('aria-pressed',String(done));$('curTick').setAttribute('aria-label','Done: '+title);
+}
+// the list opens like a hand of cards. Cards are kept and moved, not drawn again, so they glide to their place
+function renderTasks(d){
+  const ul=$('taskList'),open=d.tasks.filter(t=>!t.done);cur=open.some(t=>t.t===picked)?picked:(open[0]||{}).t||'';
+  const order=[...open.filter(t=>t.t===cur),...open.filter(t=>t.t!==cur),...d.tasks.filter(t=>t.done)],many=order.length>1,wide=spread&&many;
+  for(const li of [...ul.children])if(!order.some(t=>t.id===li.dataset.id))li.remove();
+  order.forEach((t,i)=>{
+    let li=[...ul.children].find(x=>x.dataset.id===t.id);const n=Math.min(i,3),min=d.sessions.filter(s=>s.kind==='focus'&&s.task===t.t).reduce((a,s)=>a+s.min,0);
+    if(!li){li=document.createElement('li');li.dataset.id=t.id;li.innerHTML=`<button type="button" class="tick"><i>${ic('ok')}</i></button><button type="button" class="t" title="${esc(t.t)}"><span>${esc(t.t)}</span></button><small></small><button type="button" class="rm" data-del="1" aria-label="Delete: ${esc(t.t)}">${ic('x')}</button>`;ul.append(li)}
+    li.className='task'+(t.done?' done':'')+(!t.done&&t.t===cur?' now':'');li.querySelector('.tick').setAttribute('aria-pressed',String(!!t.done));li.querySelector('.tick').setAttribute('aria-label','Done: '+t.t);li.querySelector('small').textContent=min?min+' min':'';if(!t.done&&t.t===cur)li.querySelector('.t').setAttribute('aria-current','true');else li.querySelector('.t').removeAttribute('aria-current');
+    li.style.cssText=`--y:${wide?i*70:n*13}px;--k:${wide?1:1-n*.055};--z:${99-Math.min(i,90)};opacity:${wide||i<3?1:0}`;li.inert=!wide&&i>0;
+  });
+  ul.style.height=order.length?(wide?order.length*70-8:62+(Math.min(3,order.length)-1)*13)+'px':'0';
+  title('tasks',!order.length?'Tasks':open.length?`Tasks, ${open.length} to go`:'Tasks, all done');
+}
+/* a flower on the tree for each finished task and habit. It opens when its light arrives */
+let flying=0;
+const blooms=()=>{const d=day();return tasksDone(d)+(profile.habits||[]).filter(h=>d.hb&&d.hb[h.id]).length};
+const syncFlowers=()=>Lake.flowers(Math.max(0,blooms()-flying));
+function flower(el,colors){if(view!=='today'||inParty())return;flying++;Lake.fly(mid(el),Lake.spot(blooms()-1),()=>{flying--;syncFlowers()},{n:170,colors})}
 
 /* ---------- focus watch: MediaPipe face + phone detection on this PC ---------- */
 let stream=null,video=null,watcher=null,watcherP=null,loopT=0;
-const pres=d=>{const p=d.presence||(d.presence={});for(const k of ['focused','looking','phone','drowsy','away','talk'])p[k]=p[k]||0;return p};
+const pres=d=>{const p=d.presence||(d.presence={});for(const k of ['focused','looking','phone','drowsy','away'])p[k]=p[k]||0;return p};
 let sig={face:false,facing:false,eyes:true,phone:false,person:false},lastFace=0,lastPerson=0,lastPhone=0,closedSince=0,
-  epi={st:'focused',since:Date.now(),nudged:false},win5={},secs=0,tickN=0,lastSec=0;
+  epi={st:'focused',since:Date.now(),nudged:false},secs=0,tickN=0,lastSec=0;
 const LOCAL_TXT={focused:'Facing your work',looking:'Looking away from your work',phone:'Phone spotted',drowsy:'Eyes closing. Sleepy?',away:'Away from your desk'};
 const NUDGE={
   looking:['Eyes back on the work. You were doing great.','Back to it. Two more minutes, then decide.'],
@@ -201,28 +305,24 @@ $('btnCam').addEventListener('click',async()=>{
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
     video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=stream;
-    const live=document.createElement('span');live.className='live';live.textContent='Live';
-    const box=document.createElement('i');box.className='face';box.id='faceBox';
-    $('vidBox').replaceChildren(video,box,live);
+    $('vidBox').replaceChildren(video);$('vidBox').hidden=$('camStatus').hidden=false;
     await video.play();
-    $('btnCam').textContent='Turn camera off';
+    $('btnCam').textContent='Stop camera';$('btnWatch').classList.add('on');$('btnWatch').lastChild.textContent='Camera on';
     lastFace=lastPerson=Date.now();
-    $('camStatus').textContent='Loading the on-device vision models…';
+    $('camStatus').textContent='Starting…';
     const ok=await loadWatcher();
-    if(!ok){$('camStatus').textContent='Vision models could not load. Run setup.bat once, then restart Steady.';return}
-    $('camStatus').textContent='Watching on this PC.';
+    if(!ok){$('camStatus').textContent='The camera reminders are not set up yet. Run setup.bat once, then restart Steady.';return}
     loop();
   }catch(e){
-    stream=null;
-    $('camStatus').textContent=e&&e.name==='NotFoundError'?'No camera found on this PC.':e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow it in the address bar, then try again.':'Camera is unavailable. Everything else still works.';
+    stream=null;$('camStatus').hidden=false;
+    $('camStatus').textContent=e&&e.name==='NotFoundError'?'No camera found on this PC.':e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow it in the address bar, then try again.':'The camera is not available.';
   }
 });
 function stopCam(){
   clearTimeout(loopT);
   stream&&stream.getTracks().forEach(t=>t.stop());stream=null;video=null;
-  $('vidBox').replaceChildren(Object.assign(document.createElement('span'),{textContent:'Camera off.'}));
-  $('btnCam').textContent='Turn camera on';$('camStatus').textContent='Camera off';
-  document.querySelectorAll('#signals span').forEach(s=>s.className='');
+  $('vidBox').replaceChildren();$('vidBox').hidden=$('camStatus').hidden=true;
+  $('btnWatch').classList.remove('on');$('btnWatch').lastChild.textContent='Camera';$('btnCam').textContent='Start camera';
 }
 function loop(){
   if(!video||!watcher)return;
@@ -235,8 +335,7 @@ function loop(){
         lastFace=now;
         sig.facing=Math.abs(f.yaw)<28&&Math.abs(f.pitch)<24&&f.lookDown<.6;
         sig.eyes=!f.eyesClosed;closedSince=f.eyesClosed?(closedSince||now):0;
-        const b=$('faceBox');if(b)Object.assign(b.style,{display:'block',left:(1-f.box.x-f.box.w)*100+'%',top:f.box.y*100+'%',width:f.box.w*100+'%',height:f.box.h*100+'%'});
-      }else{sig.facing=false;sig.eyes=true;closedSince=0;const b=$('faceBox');if(b)b.style.display='none'}
+      }else{sig.facing=false;closedSince=0}
       if(++tickN%4===0){const o=watcher.objects(video);sig.phone=o.phone;sig.person=o.person;if(o.phone)lastPhone=now;if(o.person)lastPerson=now}
     }catch(e){console.error(e)}
     if(now-lastSec>=1000){lastSec=now;second(now)}
@@ -252,51 +351,18 @@ function stateNow(now){
 }
 function second(now){
   const st=stateNow(now);
-  const chips={face:sig.face,gaze:sig.facing,eyes:sig.face&&sig.eyes,phone:now-lastPhone<3000};
-  document.querySelectorAll('#signals span').forEach(s=>{const v=chips[s.dataset.s];s.className=s.dataset.s==='phone'?(v?'warn':''):(v?'on':'')});
-  if(st!==epi.st){if(st==='focused'&&epi.nudged)toast('Welcome back. Keep going.');epi={st,since:now,nudged:false}}
+  if(st!==epi.st)epi={st,since:now,nudged:false};
   const inFocus=timer&&timer.kind==='focus';
-  $('camStatus').textContent=LOCAL_TXT[st]+(inFocus?'':' (counted during focus sessions)');
+  {const p=day().presence||{},all=Object.values(p).reduce((a,v)=>a+v,0);$('camStatus').textContent=LOCAL_TXT[st]+(all>=60?`. On track today: ${Math.round(100*p.focused/all)}%`:'')}
   if(!inFocus)return;
-  const d=day(),p=pres(d);p[st]++;win5[st]=(win5[st]||0)+1;secs++;
+  const d=day(),p=pres(d);p[st]++;secs++;
   const after=+$('nudgeAfter').value*1000*(st==='away'?2.5:st==='phone'?.5:1);
   if(st!=='focused'&&!epi.nudged&&now-epi.since>after){
     epi.nudged=true;const m=NUDGE[st][Math.floor(Math.random()*NUDGE[st].length)];
     toast(m,6000);chime();if(document.hidden)notify('Steady',m);
-    d.checks.push({at:now,state:st==='looking'?'distracted':st});
   }
-  if(secs%300===0){const top=Object.entries(win5).sort((a,b)=>b[1]-a[1])[0][0];d.checks.push({at:now,state:top==='looking'?'distracted':top});win5={}}
-  if(secs%60===0){saveDay();render()}
+  if(secs%60===0){save();render()}
 }
-
-/* ---------- on-device sound check: levels only, nothing recorded ---------- */
-let mic=null,an=null,loud=0,talkN=0,noisyTold=false;
-$('btnMicLocal').addEventListener('click',async()=>{
-  if(mic){mic.getTracks().forEach(t=>t.stop());mic=null;an=null;$('btnMicLocal').textContent='Sound check on';$('micStatus').textContent='Sound check off';$('noise').style.width='0';return}
-  try{
-    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false}});
-    actx=actx||new AudioContext();actx.resume();
-    an=actx.createAnalyser();an.fftSize=2048;actx.createMediaStreamSource(mic).connect(an);
-    $('btnMicLocal').textContent='Sound check off';$('micStatus').textContent='Listening for noise levels on this device';
-  }catch(e){mic=null;$('micStatus').textContent=e&&e.name==='NotFoundError'?'No microphone found.':'Microphone is unavailable here.'}
-});
-setInterval(()=>{
-  if(!an)return;
-  const td=new Float32Array(an.fftSize);an.getFloatTimeDomainData(td);
-  let rms=0;for(const v of td)rms+=v*v;rms=Math.sqrt(rms/td.length);
-  const dbv=20*Math.log10(rms+1e-8);
-  const fd=new Float32Array(an.frequencyBinCount);an.getFloatFrequencyData(fd);
-  const hz=actx.sampleRate/an.fftSize;let vb=0,all=0;
-  fd.forEach((v,i)=>{const p=10**(v/10);all+=p;if(i*hz>300&&i*hz<3400)vb+=p});
-  const talking=dbv>-42&&vb/all>.65;talkN=talking?talkN+1:0;
-  loud=dbv>-30?loud+1:0;
-  $('noise').style.width=Math.max(0,Math.min(100,(dbv+70)*1.6))+'%';
-  $('micStatus').textContent=talkN>=4?'Sounds like talking nearby':dbv>-30?'It\'s noisy around you':dbv>-48?'Some background sound':'Nice and quiet';
-  if(timer&&timer.kind==='focus'){
-    if(talkN>=4)pres(day()).talk+=.5;
-    if(loud>=60&&!noisyTold){noisyTold=true;toast('It\'s loud around you. Try headphones, or Soft noise from the Sound menu.',6000)}
-  }else noisyTold=false;
-},500);
 
 /* ---------- coach: an AI model on this PC, through Ollama ---------- */
 let chat=[],speakOn=false,status={},coachReady=false;
@@ -316,8 +382,8 @@ const COACH=`You are Steady, a personal focus and life coach inside a productivi
 To add tasks to the user's list for today, write each one on its own line starting exactly with "ADD TASK:" (for example "ADD TASK: Revise chapter 4 for 45 minutes"). Only add tasks when the user asks you to plan or agrees to it.
 When planning a day: do not ask questions, just plan from their data. Add 3 to 5 tasks. Each task is under 10 words, concrete and finishable in one 25 to 90 minute focus session (for example "ADD TASK: Solve 3 DSA array problems"). Do not put clock times or wake-up or sleep in tasks; Steady tracks those. Build on their goals and any unfinished tasks. Keep the message before the tasks to two sentences.`;
 const visible=t=>String(t).replace(/^\s*ADD TASK:.*$/gim,'').replace(/\n{3,}/g,'\n\n').trim();
-function bubble(role,text){const b=document.createElement('div');b.className='msg '+(role==='user'?'u':'a');b.textContent=text;$('log').append(b);$('log').scrollTop=1e9;return b}
-function drawChat(){$('log').replaceChildren();if(!chat.length)bubble('assistant','Hi, I\'m your coach, and I live on this PC. Tell me what you want to get done today, or tap "Plan my day".');chat.forEach(m=>bubble(m.role,m.role==='assistant'?visible(m.content):m.content))}
+function bubble(role,text){const b=document.createElement('p');if(role==='user')b.className='me';b.textContent=text;$('log').append(b);$('log').scrollTop=1e9;return b}
+function drawChat(){$('log').replaceChildren();if(!chat.length)bubble('assistant','What do you want to get done today?');chat.forEach(m=>bubble(m.role,m.role==='assistant'?visible(m.content):m.content))}
 async function llm(messages,onText,opts={}){
   const model=priv.model&&(status.models||[]).includes(priv.model)?priv.model:(status.models||[])[0];
   if(!model)throw new Error('nomodel');
@@ -343,37 +409,37 @@ function offlineReply(q){
     const w=avg(x=>x.wake?since4(x.wake):null),s=avg(x=>x.sleep?since4(x.sleep):null);
     return `This week you ${w!=null?'woke around '+t2(w):'haven\'t logged wake-ups yet'}${s!=null?' and slept around '+t2(s):''}. Your targets are ${profile.wake} and ${profile.sleep}.\nMove your bedtime 15 to 20 minutes earlier every few days, not all at once. Get daylight within 30 minutes of waking, stop caffeine after 2pm, and put your phone outside the room at bedtime. Steady's wind-down reminder will help.`;
   }
-  if(/review/i.test(q))return `Today: ${fm} of ${goal} focused minutes, ${tasksDone(d)} of ${d.tasks.length} tasks done${d.presence&&d.presence.phone?', and about '+Math.round(d.presence.phone/60)+' minutes on your phone during sessions':''}. ${fm>=goal?'You hit your goal. That\'s a real win.':'Every minute counts; tomorrow, start your first session within 30 minutes of waking.'} Write tomorrow's top 3 in "Close the day" before bed.`;
+  if(/review/i.test(q))return `Today: ${fm} of ${goal} focused minutes, ${tasksDone(d)} of ${d.tasks.length} tasks done${d.presence&&d.presence.phone?', and about '+Math.round(d.presence.phone/60)+' minutes on your phone during sessions':''}. ${fm>=goal?'You hit your goal. That\'s a real win.':'Every minute counts; tomorrow, start your first session within 30 minutes of waking.'} Choose tomorrow's first tasks in Habits, under Close the day.`;
   if(/plan/i.test(q)){
     const picks=open.length?open.slice(0,3).map(t=>t.t):['Spend 25 minutes on your most important course or project','Review yesterday\'s notes for 15 minutes','Plan tomorrow\'s top 3 before bed'];
-    if(!open.length)picks.forEach(t=>d.tasks.push({id:uid(),t,done:false}));saveDay();render();
-    return `Here's a simple plan for today:\n1. ${picks[0]}\n2. ${picks[1]||'A 25-minute review block'}\n3. ${picks[2]||'Plan tomorrow\'s top 3'}\n\nStart with number 1 now: pick it under "Working on" and press Start focus. ${open.length?'':'I added these to your list.'}`;
+    if(!open.length)picks.forEach(t=>d.tasks.push({id:uid(),t,done:false}));save();render();
+    return `Here's a simple plan for today:\n1. ${picks[0]}\n2. ${picks[1]||'A 25-minute review block'}\n3. ${picks[2]||'Plan tomorrow\'s top 3'}\n\nStart with number 1 now: pick it in Tasks and press Start focus. ${open.length?'':'I added these to your list.'}`;
   }
   if(/start|procrast|stuck|can't/i.test(q))return `Try the 2-minute rule: open ${open[0]?'"'+open[0].t+'"':'your most important task'} and do only the first tiny step, like opening the file or writing one line. Set a 25-minute session and give yourself permission to stop after 2 minutes. You usually won't.`;
-  if(/celebrat|win|finish/i.test(q))return `That's worth celebrating. You did the thing, and that's how momentum is built. Take a 5-minute break, then pick the next small task while you're still warm.`;
-  return `I'm the built-in offline coach. I can plan your day, help you get started, review your day or fix your sleep: tap one of the buttons. For full conversations, set up the local AI model (see the note above).`;
+  return `I'm the built-in offline coach. I can plan your day, help you get started, review your day or fix your sleep: tap one of the buttons. For full conversations, set up the local AI: Settings shows how.`;
 }
 async function ask(q){
   q=q.trim();if(!q||priv.coach==='off')return;
   chat.push({role:'user',content:q});bubble('user',q);save();
-  const out=bubble('assistant','Thinking…');$('btnSend').disabled=true;
-  if(!coachReady){const a=offlineReply(q);out.textContent=a;chat.push({role:'assistant',content:a});save();speak(a);$('btnSend').disabled=false;return}
+  const out=bubble('assistant','Thinking…');busy(true);
+  if(!coachReady){const a=offlineReply(q);out.textContent=a;chat.push({role:'assistant',content:a});save();speak(a);busy(false);return}
   try{
     const text=await llm([{role:'system',content:COACH+'\n\nUser data:\n'+context()},...chat.slice(-12)],t=>{out.textContent=visible(t)||'Thinking…';$('log').scrollTop=1e9});
     const adds=[...text.matchAll(/^\s*ADD TASK:\s*(.+)$/gim)].map(m=>m[1].trim()).filter(Boolean).slice(0,8);
     adds.forEach(t=>day().tasks.push({id:uid(),t:t.slice(0,140),done:false}));
     let shown=visible(text);
-    if(adds.length){shown+=(shown?'\n\n':'')+'Added to today: '+adds.join('; ');saveDay();render()}
-    out.textContent=shown;chat.push({role:'assistant',content:text});save();speak(shown);
-  }catch(e){out.textContent=e.message==='nomodel'?'No AI model is installed yet. See the note above.':'I couldn\'t reach the local AI. Make sure Ollama is running (it starts from the Start menu).';chat.pop()}
-  $('btnSend').disabled=false;
+    if(adds.length){shown+=(shown?'\n\n':'')+'Added to today: '+adds.join('; ');save();render()}
+    out.textContent=shown;chat.push({role:'assistant',content:text});save();speak(shown);if(adds.length&&view==='coach')Lake.fly(mid(out),mid($('dock').querySelector('[data-panel=tasks]')),()=>chime(true),{n:220,spread:14});
+  }catch(e){out.textContent=e.message==='nomodel'?'No AI model is installed yet. Settings shows how to add one.':'I couldn\'t reach the local AI. Make sure Ollama is running (it starts from the Start menu).';chat.pop()}
+  busy(false);
 }
+function busy(on){$('btnSend').disabled=on;$('askbox').classList.toggle('busy',on);Lake.state.talk=on?1:0}
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();const q=$('chatIn').value;$('chatIn').value='';snap();ask(q)});
 $('chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});
-document.querySelector('.quick').addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(b){location.hash='coach';ask(b.dataset.q)}});
+$('asks').addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(b){location.hash='coach';ask(b.dataset.q)}});
 // read aloud with Windows' own voices (local only, never online voices)
 const localVoices=()=>(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>v.localService);
-$('speakOn').addEventListener('change',e=>{speakOn=e.target.checked;if(!speakOn&&window.speechSynthesis)speechSynthesis.cancel()});
+$('btnRead').addEventListener('click',()=>{speakOn=!speakOn;$('btnRead').setAttribute('aria-pressed',String(speakOn));if(!speakOn&&window.speechSynthesis)speechSynthesis.cancel()});
 function speak(t){
   if(!speakOn||!t||!window.speechSynthesis)return;
   const vs=localVoices(),v=vs.find(x=>x.name===priv.voiceName)||vs.find(x=>/^en/i.test(x.lang));if(!v)return;
@@ -383,13 +449,13 @@ function speak(t){
 let rec=null;
 $('btnMic').addEventListener('click',async()=>{
   const b=$('btnMic');
-  if(rec){const r=rec;rec=null;b.setAttribute('aria-pressed','false');b.textContent='…';b.disabled=true;$('micNote').textContent='Turning your voice into text on this PC…';
-    try{const text=await r.stop();if(text){$('chatIn').value=($('chatIn').value+' '+text).trim();snap();$('chatIn').focus()}$('micNote').textContent=text?'Done. Edit it if you like, then Send.':'I didn\'t catch anything. Try again a little closer to the mic.'}
+  if(rec){const r=rec;rec=null;b.setAttribute('aria-pressed','false');b.disabled=true;$('micNote').textContent='Writing it down…';
+    try{const text=await r.stop();if(text){$('chatIn').value=($('chatIn').value+' '+text).trim();snap();$('chatIn').focus()}$('micNote').textContent=text?'':'I didn\'t catch anything. Try again a little closer to the microphone.'}
     catch(e){$('micNote').textContent='Voice typing failed: '+(e.message||e)}
-    b.textContent='Speak';b.disabled=false;return}
+    b.disabled=false;return}
   try{
     const V=await import('./voice.js');
-    rec=await V.startRecording(60000);b.setAttribute('aria-pressed','true');b.textContent='Stop';$('micNote').textContent='Listening… press Stop when you\'re done (up to 1 minute). Audio stays in memory and is never saved.';
+    rec=await V.startRecording(60000);b.setAttribute('aria-pressed','true');$('micNote').textContent='Listening. Press the microphone again when you\'re done.';
     V.warmUp().catch(()=>{});
   }catch(e){rec=null;$('micNote').textContent=e&&e.name==='NotAllowedError'?'Microphone permission was refused.':'Microphone is unavailable.'}
 });
@@ -410,22 +476,18 @@ const CATS=[
   ['Veritasium','Science stories that surprise you','https://www.youtube.com/@veritasium'],
   ['Kurzgesagt','Big questions in beautiful animation','https://www.youtube.com/@kurzgesagt'],
   ['Talks on discipline and habits','A search for short talks','https://www.youtube.com/results?search_query=ted+talk+discipline+habits'],
-  ['Stoicism in 10 minutes','A search for short explainers','https://www.youtube.com/results?search_query=stoicism+explained+10+minutes']]},
- {h:'Screen-free resets',l:[
-  ['Breathe with me','Box breathing, right here: tap the button above','#break'],
-  ['10-minute walk, no phone','Daylight resets your body clock','#break'],
-  ['Drink water and stretch','Neck, shoulders, wrists, hips','#break'],
-  ['Write tomorrow\'s top 3','The best defence against a wasted morning','#today']]}
+  ['Stoicism in 10 minutes','A search for short explainers','https://www.youtube.com/results?search_query=stoicism+explained+10+minutes']]}
 ];
-$('cats').innerHTML=CATS.map(c=>`<div class="cat"><h3>${esc(c.h)}</h3><ul>${c.l.map(([t,s,u])=>`<li><a href="${esc(u)}"${u.startsWith('http')?' target="_blank" rel="noopener"':''}>${esc(t)}<small>${esc(s)}</small></a></li>`).join('')}</ul></div>`).join('');
+$('cats').innerHTML=CATS.map(c=>`<details class="cat"><summary>${esc(c.h)}</summary><ul>${c.l.map(([t,s,u])=>`<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}<small>${esc(s)}</small></a></li>`).join('')}</ul></details>`).join('');
 function startBreak(min){
   const already=timer&&timer.kind==='break';
   if(timer&&!already)endTimer(false);
   startTimer('break',min);
-  const p=already?curPuzzle():nextPuzzle(); // changing the length of a break keeps its puzzle
-  renderPuzzles();toast('Break started. Steady will call you back.'+(p?' Puzzle for this break: '+p.name+'.':''));
+  if(!already)nextPuzzle(); // changing the length of a break keeps its puzzle
+  renderPuzzles();
 }
 document.querySelectorAll('[data-b]').forEach(b=>b.addEventListener('click',()=>startBreak(+b.dataset.b)));
+$('btnBack').addEventListener('click',()=>{location.hash='today';if(timer&&timer.kind==='break')endTimer(false)});
 
 /* ---------- break puzzles: one from your list each break, never the same one twice in a day ---------- */
 // day().puz lists what was given today, newest last: {id,url,at,done}
@@ -433,7 +495,7 @@ const web=u=>/^https?:\/\//i.test(u||'')?u:'';
 const curPuzzle=()=>{const l=(day().puz||[]).slice(-1)[0];return l&&puzzles.find(p=>p.id===l.id)};
 function givePuzzle(p){
   const d=day(),was=(d.puz||[]).find(x=>x.id===p.id);
-  d.puz=[...(d.puz||[]).filter(x=>x.id!==p.id),was||{id:p.id,url:p.url||'',at:Date.now(),done:false}];saveDay();return p;
+  d.puz=[...(d.puz||[]).filter(x=>x.id!==p.id),was||{id:p.id,url:p.url||'',at:Date.now(),done:false}];save();return p;
 }
 function nextPuzzle(){
   const had=day().puz||[],left=puzzles.filter(p=>p.on!==false&&!had.some(x=>x.id===p.id));
@@ -443,22 +505,38 @@ function nextPuzzle(){
 }
 function renderPuzzles(){
   const had=day().puz||[],p=curPuzzle(),on=puzzles.filter(x=>x.on!==false),left=on.filter(x=>!had.some(h=>h.id===x.id)).length;
-  const done=p&&had[had.length-1].done,more=left?`<button type="button" data-pz="next">${p?'Another one':'Give me one now'}</button>`:'';
-  $('pzCard').innerHTML=p?`<p class="small">Puzzle for your break</p><h3>${esc(p.name)}</h3><p>${esc(p.desc||'Your puzzle for this break.')}</p><div class="act">${web(p.url)?`<a class="btn pri" data-pz="open" href="${esc(web(p.url))}" target="_blank" rel="noopener">Open puzzle</a>`:''}<button type="button" data-pz="done" aria-pressed="${!!done}">${done?'Solved ✓':'I solved it'}</button>${more}</div><p class="small">${left?`${left} more for today's breaks.`:'That was the last one for today. They all come back tomorrow.'}</p>`
-    :`<h3>A puzzle for your break</h3><p>${!on.length?'No puzzles are ticked. Open "My puzzles" below to add or tick some.':left?'Start a break and Steady picks one from your list.':'You\'ve been through every puzzle for today. They all come back tomorrow.'}</p><div class="act">${more}</div>`;
-  $('pzCount').textContent=`${on.length} of ${puzzles.length} in rotation, ${had.filter(x=>x.done).length} solved today`;
+  renderDeck(p,on.length,left,!!(p&&had[had.length-1].done));
+  $('pzCount').textContent=`${on.length} of ${puzzles.length} in rotation`;
   $('pzRestore').hidden=PUZZLES.every(x=>puzzles.some(y=>y.id===x.id));
   const keep=document.activeElement&&document.activeElement.closest('#pzList li'),keepId=keep&&document.activeElement.type==='checkbox'?keep.dataset.id:'';
   $('pzList').innerHTML=puzzles.map(x=>{const h=had.find(y=>y.id===x.id);
-    return `<li data-id="${esc(x.id)}" class="${x.on===false?'off':''}"><input type="checkbox" aria-label="In rotation: ${esc(x.name)}" ${x.on===false?'':'checked'}><span>${web(x.url)?`<a href="${esc(web(x.url))}" target="_blank" rel="noopener">${esc(x.name)}</a>`:`<b>${esc(x.name)}</b>`}<small>${esc(x.desc||'')}</small></span>${h?`<em>${h.done?'Solved today':'Seen today'}</em>`:''}<button type="button" data-rm="1" aria-label="Remove ${esc(x.name)}">✕</button></li>`}).join('')||'<li class="small">Your list is empty. Add a puzzle above.</li>';
+    return `<li data-id="${esc(x.id)}" class="${x.on===false?'off':''}"><input type="checkbox" aria-label="In rotation: ${esc(x.name)}" ${x.on===false?'':'checked'}><span>${web(x.url)?`<a href="${esc(web(x.url))}" target="_blank" rel="noopener">${esc(x.name)}</a>`:`<b>${esc(x.name)}</b>`}<small>${esc(x.desc||'')}</small></span>${h?`<em>${h.done?'Solved today':'Seen today'}</em>`:''}<button type="button" data-rm="1" class="rm" aria-label="Remove ${esc(x.name)}">${ic('x')}</button></li>`}).join('')||'<li class="small">Your list is empty. Add a puzzle above.</li>';
   if(keepId)[...$('pzList').children].find(li=>li.dataset.id===keepId)?.querySelector('input').focus();
 }
-$('pzCard').addEventListener('click',e=>{
-  const b=e.target.closest('button[data-pz]');if(!b)return;
-  if(b.dataset.pz==='next'){nextPuzzle();renderPuzzles();return}
-  const l=day().puz.slice(-1)[0];l.done=!l.done;saveDay();
-  if(l.done)win(`Solved ${curPuzzle().name}.`);else renderPuzzles();
+// the puzzle of this break lies on top of the pile. Throw it away, or press Another, for the next one
+const CARD=[['#c2477d','#5b2a86'],['#2f7f9e','#2b3a8f'],['#b8623a','#7a2458'],['#3b8a6d','#1d4a6b'],['#8a4fc0','#3a2478'],['#a8763a','#5a3a1e']];
+const cardOf=t=>CARD[[...t].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,7)%CARD.length];
+function renderDeck(p,on,left,done){
+  const d=$('deck'),key=[p&&p.id,p&&p.name,p&&p.url,on>0,Math.min(left,3)].join('|');
+  $('pzDone').hidden=!p;$('pzDone').textContent=done?'Solved ✓':'I solved it';$('pzDone').setAttribute('aria-pressed',String(done));$('pzNext').hidden=!left;$('pzNext').textContent=p?'Another':'Pick one';$('pzRow').hidden=!p&&!left;
+  if(d.dataset.key===key||d.dataset.busy)return;d.dataset.key=key;
+  const [c1,c2]=cardOf(p?p.id:'none'),name=p?p.name:!on?'No puzzles ticked':left?'A puzzle for your break':'All done for today',desc=p?p.desc:!on?'Add or tick some under My puzzles.':left?'':'They all come back tomorrow.';
+  d.innerHTML=`<div class="card${p&&left?' top':''}" style="--n:0;--r:0deg;z-index:9;--c1:${c1};--c2:${c2}"><h3>${esc(name)}</h3><p>${esc(desc)}</p>${p&&web(p.url)?`<a class="btn" href="${esc(web(p.url))}" target="_blank" rel="noopener" draggable="false">Open puzzle</a>`:''}</div>`+Array.from({length:Math.min(left,3)},(_,i)=>{const [a,b]=CARD[(CARD.findIndex(x=>x[0]===c1)+i+1)%CARD.length];return `<div class="card" aria-hidden="true" style="--n:${i+1};--r:${i%2?-2:2.4}deg;z-index:${8-i};--c1:${a};--c2:${b}"></div>`}).join('');
+  const c=d.firstElementChild;if(!p||!left)return;let x0=null,dx=0;
+  c.addEventListener('pointerdown',e=>{if(e.target.closest('a'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);c.classList.add('drag')});
+  c.addEventListener('pointermove',e=>{if(x0===null)return;dx=e.clientX-x0;c.style.transform=`translateX(${dx}px) rotate(${dx/14}deg) rotateY(${dx/9}deg)`});
+  const up=()=>{if(x0===null)return;x0=null;c.classList.remove('drag');if(Math.abs(dx)>70)throwCard(Math.sign(dx));else c.style.transform='';dx=0};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+}
+function throwCard(dir){
+  const d=$('deck');if(d.dataset.busy)return;const [c,...rest]=d.children,on=()=>{delete d.dataset.busy;nextPuzzle();renderPuzzles()};
+  if(reduce||!curPuzzle())return on();d.dataset.busy=1;c.style.transform=`translateX(${dir*420}px) rotate(${dir*26}deg)`;c.style.opacity=0;rest.forEach((x,i)=>x.style.setProperty('--n',i));setTimeout(on,430);
+}
+$('pzNext').addEventListener('click',()=>throwCard(1));
+$('pzDone').addEventListener('click',()=>{
+  const l=(day().puz||[]).slice(-1)[0];if(!l)return;l.done=!l.done;save();
+  if(l.done){Lake.fly(mid($('pzDone')),{x:innerWidth/2,y:Lake.hor()-120},null,{n:200,spread:60});win(`Solved ${curPuzzle().name}.`)}else renderPuzzles();
 });
+$('btnPuzzles').addEventListener('click',()=>{$('pzMsg').textContent='';$('pzDlg').showModal()});$('pzClose').addEventListener('click',()=>$('pzDlg').close());
 $('pzList').addEventListener('change',e=>{const p=puzzles.find(x=>x.id===e.target.closest('li').dataset.id);if(!p)return;p.on=e.target.checked;save();renderPuzzles()});
 $('pzList').addEventListener('click',e=>{
   const li=e.target.closest('li'),p=li&&puzzles.find(x=>x.id===li.dataset.id);if(!p)return;
@@ -473,7 +551,7 @@ $('pzForm').addEventListener('submit',e=>{
     if(!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
     try{const u=new URL(url);if(!web(u.href)||!u.hostname.includes('.'))throw 0;url=u.href}catch(x){msg('That link doesn\'t look right. It should be something like https://example.com');return}
   }
-  puzzles.unshift({id:uid(),name,url,desc:$('pzDesc').value.trim()});save();renderPuzzles();e.target.reset();msg(`Added ${name}. It can come up from your next break.`);$('pzName').focus();
+  puzzles.unshift({id:uid(),name,url,desc:$('pzDesc').value.trim()});save();renderPuzzles();e.target.reset();msg(`Added ${name}.`);$('pzName').focus();
 });
 $('pzRestore').addEventListener('click',()=>{const back=PUZZLES.filter(x=>!puzzles.some(y=>y.id===x.id));puzzles.push(...back.map(p=>({...p})));save();renderPuzzles();$('pzMsg').textContent=`Brought back ${back.length} ${back.length===1?'puzzle':'puzzles'}.`});
 
@@ -481,7 +559,7 @@ $('pzRestore').addEventListener('click',()=>{const back=PUZZLES.filter(x=>!puzzl
 let playing='',stopPlay=null; // 'warm' or a key of GAMES
 const say=t=>$('playMsg').textContent=t;
 function haltPlay(){if(stopPlay)stopPlay();stopPlay=null}
-function renderScores(){for(const b of $('games').children){const k=b.dataset.game;b.querySelector('small').textContent=best[k]?'Best: '+GAMES[k].text(best[k]):'No score yet'}}
+function renderScores(){for(const b of $('games').children){const k=b.dataset.game;b.querySelector('small').textContent=best[k]?GAMES[k].text(best[k]):''}}
 function openPlay(kind,title){
   haltPlay();playing=kind;$('playTitle').textContent=title;
   const warm=kind==='warm';$('playProg').hidden=!warm;$('playTime').hidden=warm;
@@ -497,30 +575,25 @@ function runGame(kind){
     $('playMain').hidden=false;$('playMain').focus();
   }});
 }
-function focusNow(msg){$('play').close();if(timer&&timer.kind==='focus')endTimer(false);startTimer('focus',lenMin,$('curTask').value);toast(msg)}
+function focusNow(msg){$('play').close();if(timer&&timer.kind==='focus')endTimer(false);startTimer('focus',lenMin,cur);toast(msg)}
 $('btnWarm').addEventListener('click',()=>{
   openPlay('warm','Warm up');$('stage').focus();
   stopPlay=warmUp($('stage'),{say,progress:f=>$('playProg').firstElementChild.style.width=f*100+'%',
-    done:r=>focusNow(`Warmed up: ${r.hits} of ${r.golds} gold circles${r.slips?`, ${r.slips} ${r.slips===1?'slip':'slips'}`:''}. Your ${lenMin} minutes start now.`)});
+    done:r=>focusNow(`${r.hits} of ${r.golds} gold circles. Your ${lenMin} minutes start now.`)});
 });
 $('games').addEventListener('click',e=>{const b=e.target.closest('button[data-game]');if(!b)return;if(!timer)startBreak(5);runGame(b.dataset.game)});
 $('playMain').addEventListener('click',()=>playing==='warm'?focusNow(`Your ${lenMin} minutes start now.`):runGame(playing));
 $('playClose').addEventListener('click',()=>$('play').close());
 $('play').addEventListener('close',()=>{if(!$('play').open){haltPlay();playing='';$('stage').replaceChildren()}}); // also runs on Esc
-let breathT=0;
-$('btnBreathe').addEventListener('click',()=>{
-  if(breathT){clearInterval(breathT);breathT=0;$('btext').textContent='Ready';$('bball').style.transform='scale(.55)';$('btnBreathe').textContent='Breathe with me';return}
-  const steps=[['Breathe in',1],['Hold',1],['Breathe out',.55],['Hold',.55]];let i=0;
-  const go=()=>{const [t,s]=steps[i++%4];$('btext').textContent=t;$('bball').style.transform=`scale(${s})`};
-  go();breathT=setInterval(go,4000);$('btnBreathe').textContent='Stop breathing';
-});
+// the lotus opens and closes with four counts of four seconds
+setInterval(()=>{if(view!=='break'||document.hidden)return;const k=Math.floor(Date.now()/4000%4),w=['Breathe in','Hold','Breathe out','Hold'][k];Lake.state.breath=k<2?1:0;if($('btext').textContent!==w)$('btext').textContent=w},100);
 $('btnFresh').addEventListener('click',async()=>{
   const list=$('freshList');$('btnFresh').disabled=true;
   const yt=q=>'https://www.youtube.com/results?search_query='+encodeURIComponent(q);
   const show=items=>list.innerHTML=items.map(it=>`<li><a href="${esc(yt(it.query))}" target="_blank" rel="noopener">${esc(it.topic)}</a><time>${esc(it.why||'')}</time></li>`).join('');
   if(!coachReady){
     const pool=(profile.interests||DEF.interests).split(',').map(s=>s.trim()).filter(Boolean);
-    show(pool.slice(0,4).map(t=>({topic:t+': a '+$('freshLen').value+'-minute explainer',query:t+' explained '+($('freshLen').value>30?'podcast':'in 10 minutes'),why:'From your interests'})));
+    show(pool.slice(0,4).map(t=>({topic:t+': a '+$('freshLen').value+'-minute explainer',query:t+' explained '+($('freshLen').value>30?'podcast':'in 10 minutes'),why:''})));
     $('btnFresh').disabled=false;return;
   }
   list.innerHTML='<li>Thinking of ideas…</li>';
@@ -528,19 +601,20 @@ $('btnFresh').addEventListener('click',async()=>{
     const txt=await llm([{role:'user',content:`Suggest exactly 4 different things to watch or listen to on a break of about ${$('freshLen').value} minutes, for someone interested in: ${profile.interests}. Mix tech or AI learning with character, mindset or wellbeing. Reply with JSON only: {"items":[{"topic":"short title","query":"a YouTube search query","why":"one short line"}, ... 4 items]}`}],null,{format:'json',temperature:.8});
     let items=[];try{items=JSON.parse(txt).items||[]}catch(e){}
     items=items.filter(x=>x&&x.topic&&x.query).slice(0,5);
-    if(items.length)show(items);else list.innerHTML='<li>No ideas this time. Try again, or use the lists above.</li>';
-  }catch(e){list.innerHTML='<li>The local AI isn\'t reachable right now. The lists above are always there.</li>'}
+    if(items.length)show(items);else list.innerHTML='<li>No ideas this time. Try again.</li>';
+  }catch(e){list.innerHTML='<li>No ideas right now. Try again later.</li>'}
   $('btnFresh').disabled=false;
 });
 
 /* ---------- weekly review ---------- */
-$('btnWeek').addEventListener('click',async()=>{
-  const r=$('review');r.hidden=false;
+let reviewed=''; // what the review was written from. It is only written again when there is something new
+async function writeReview(){
+  const r=$('review'),now=[dayKey(),focusMin(day()),tasksDone(day()),coachReady].join();if(now===reviewed)return;reviewed=now;
   if(!coachReady){r.textContent=offlineReply('review my week');return}
   r.textContent='Writing…';
   try{r.textContent=visible(await llm([{role:'system',content:COACH+'\n\nUser data:\n'+context()},{role:'user',content:'Write my weekly review: 3 real wins (specific), the biggest time leak you see, my sleep pattern in one line, and 3 commitments for next week. Under 180 words. Do not add tasks.'}],t=>r.textContent=visible(t)))}
-  catch(e){r.textContent='Could not write the review right now.'}
-});
+  catch(e){reviewed='';r.textContent='Could not write the review right now.'}
+}
 
 /* ---------- settings ---------- */
 const REM=['rWake','rWind','rBed','rStretch'];
@@ -550,42 +624,40 @@ function fillVoices(){
   if(priv.voiceName&&vs.some(v=>v.name===priv.voiceName))sel.value=priv.voiceName;
 }
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=fillVoices;
-function statusHtml(){
-  const s=status,ok=b=>b?'<b class="ok">ready</b>':'<b class="no">not set up</b>';
-  return `<p>Camera AI (MediaPipe face and phone detection): ${ok(s.vision)}</p>
-<p>Voice typing (Whisper speech-to-text): ${ok(s.voice)}</p>
-<p>AI coach (Ollama): ${s.ollama?(s.models&&s.models.length?'<b class="ok">ready</b>, '+esc(s.models.length)+' model'+(s.models.length>1?'s':''):'<b class="no">running, but no model yet</b>. Run <code>ollama pull llama3.2:3b</code>'):'<b class="no">not running</b>. Using the built-in offline coach.'}</p>
-<p>Read-aloud: Windows voices on this PC only.</p>
-<p>The app can only talk to this PC: outside connections are blocked.</p>`;
+// only what still needs doing. When everything works there is nothing to read here
+function missing(){
+  const s=status,l=[];
+  if(!coachReady)l.push(s.ollama?'<b>AI coach.</b> Run <code>ollama pull llama3.2:3b</code> in a terminal.':s.installed?'<b>AI coach.</b> Start Ollama from the Start menu.':'<b>AI coach.</b> Install Ollama (free, from ollama.com), then run <code>ollama pull llama3.2:3b</code> in a terminal.');
+  if(!s.vision||!s.voice)l.push(`<b>${[!s.vision&&'Camera reminders',!s.voice&&'Voice typing'].filter(Boolean).join(' and ')}.</b> Run setup.bat once.`);
+  return l;
 }
 const openSet=()=>{$('fWake').value=profile.wake;$('fSleep').value=profile.sleep;$('fGoal').value=profile.goal;$('fGoals').value=profile.goals;$('fInt').value=profile.interests;
   REM.forEach(k=>$(k).checked=priv[k]!==false);
   $('pCoach').value=priv.coach;
-  const ms=status.models||[];$('pModel').innerHTML=ms.length?ms.map(m=>`<option>${esc(m)}</option>`).join(''):'<option value="">No local AI model installed</option>';
+  const ms=status.models||[];$('pModel').innerHTML=ms.map(m=>`<option>${esc(m)}</option>`).join('');$('modelRow').hidden=ms.length<2;
   if(ms.includes(priv.model))$('pModel').value=priv.model;
   fillVoices();
-  $('localStatus').innerHTML=statusHtml();$('dataPath').textContent=status.dataFile?'Your data file: '+status.dataFile+'. A backup is kept automatically for each of the last 14 days.':'';
+  {const l=missing();$('missing').hidden=!l.length;$('missingList').innerHTML=l.map(x=>`<p>${x}</p>`).join('')}
   $('dataMsg').textContent='';$('restoreBox').hidden=true;$('dlg').showModal()};
-$('btnSettings').addEventListener('click',openSet);$('btnSetup').addEventListener('click',openSet);
+$('btnSettings').addEventListener('click',openSet);
 $('setCancel').addEventListener('click',()=>$('dlg').close());
 $('setForm').addEventListener('submit',()=>{
   profile={...profile,wake:$('fWake').value||DEF.wake,sleep:$('fSleep').value||DEF.sleep,goal:Math.max(15,+$('fGoal').value||DEF.goal),goals:$('fGoals').value.trim(),interests:$('fInt').value.trim()||DEF.interests};
-  hasProfile=true;
   REM.forEach(k=>priv[k]=$(k).checked);
   priv.coach=$('pCoach').value;priv.model=$('pModel').value;priv.voiceName=$('pVoiceName').value;
   if(REM.some(k=>priv[k])&&window.Notification&&Notification.permission==='default')Notification.requestPermission();
-  save();applyLocal();render();toast('Settings saved.');
+  save();applyLocal();render();
 });
 $('btnBackup').addEventListener('click',()=>{
   const txt=stateText();
-  navigator.clipboard.writeText(txt).then(()=>$('dataMsg').textContent='Backup copied. Paste it somewhere safe.',()=>{$('restoreBox').hidden=false;$('restoreIn').value=txt;$('restoreIn').select();$('dataMsg').textContent='Copy the text above and keep it somewhere safe.'});
+  navigator.clipboard.writeText(txt).then(()=>$('dataMsg').textContent='Copied. Paste it somewhere safe.',()=>{$('restoreBox').hidden=false;$('restoreIn').value=txt;$('restoreIn').select();$('dataMsg').textContent='Copy this text and keep it somewhere safe.'});
 });
 $('btnRestoreOpen').addEventListener('click',()=>{$('restoreBox').hidden=false;$('restoreIn').value='';$('restoreIn').focus()});
 $('btnRestore').addEventListener('click',()=>{
   try{const o=JSON.parse($('restoreIn').value);if(o.app!=='steady'||!o.days)throw 0;
-    Object.assign(profile,o.profile||{});hasProfile=true;
+    Object.assign(profile,o.profile||{});
     for(const k of Object.keys(o.days))if(/^\d{4}-\d\d-\d\d$/.test(k))days[k]={...blankDay(k),...o.days[k]};
-    if(o.settings)Object.assign(priv,o.settings);
+    if(o.settings){Object.assign(priv,o.settings);applyLook(priv.look);$('vicVol').value=priv.vic??70}
     if(Array.isArray(o.puzzles))puzzles=o.puzzles;if(o.best)best=o.best;
     save();render();$('dataMsg').textContent='Backup restored.';
   }catch(e){$('dataMsg').textContent='That doesn\'t look like a Steady backup.'}
@@ -597,23 +669,39 @@ $('btnWipe').addEventListener('click',async()=>{
   clearTimeout(saveT);
   try{await fetch('/api/state',{method:'DELETE'})}catch(e){}
   for(const k of Object.keys(days))delete days[k];
-  profile={...DEF};hasProfile=false;priv={...LOCAL_DEF};seenBadges=null;puzzles=PUZZLES.map(p=>({...p}));best={};
-  try{['steady.timer','steady.draft','steady.rem'].forEach(k=>localStorage.removeItem(k))}catch(e){}
-  timer=null;chat=[];drawChat();render();$('dataMsg').textContent='All your data and backups on this PC are deleted.';
+  profile={...DEF};priv={...LOCAL_DEF};seenBadges=null;puzzles=PUZZLES.map(p=>({...p}));best={};
+  try{['steady.timer','steady.draft','steady.rem','steady.look'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+  timer=null;chat=[];picked='';applyLook(priv.look);$('vicVol').value=priv.vic;drawChat();render();$('dataMsg').textContent='Everything is deleted.';
 });
 function applyLocal(){
   coachReady=!!(status.ollama&&(status.models||[]).length);
   const off=priv.coach==='off';
-  document.querySelectorAll('.quick button,#btnSend').forEach(b=>b.disabled=off);
-  const box=$('coachOff');
-  if(off){box.hidden=false;box.textContent='Coach is turned off in Settings.'}
-  else if(!coachReady){box.hidden=false;box.innerHTML=status.ollama?'The local AI is running but has no model yet. Open a terminal and run <code>ollama pull llama3.2:3b</code> (about 2 GB, once). Until then, the built-in offline coach answers.':'Right now the built-in offline coach answers. For full conversations, install <b>Ollama</b> (free, from ollama.com), then run <code>ollama pull llama3.2:3b</code>. Steady finds it automatically, and it runs entirely on this PC.'}
-  else box.hidden=true;
-  $('coachNote').textContent=(coachReady?'Your coach is an AI model running on this PC ('+((status.models||[]).includes(priv.model)?priv.model:status.models[0])+'). ':'')+(priv.coach==='totals'?'It sees only your numbers, never task names or notes.':'It sees your tasks, habits, notes and stats, and can add tasks for you.');
+  document.querySelectorAll('#asks button,#btnSend,#btnMic,#chatIn').forEach(b=>b.disabled=off);
+  $('chatIn').placeholder=off?'The coach is turned off. You can turn it on in Settings.':"What's in your way today?";
   $('btnMic').hidden=!status.voice;
-  $('micNote').textContent=status.voice?'Speak: Whisper turns your voice into text on this PC. Audio is never saved.':'';
+  $('micNote').textContent='';
 }
-async function refreshStatus(){try{status=await (await fetch('/api/status')).json()}catch(e){status={}}if(loaded)applyLocal()}
+let missed=false; // one unanswered question doesn't mean that the local AI is gone: ask again before saying so
+async function refreshStatus(){
+  let s;try{s=await (await fetch('/api/status')).json()}catch(e){return}
+  if(coachReady&&!s.ollama&&!missed){missed=true;setTimeout(refreshStatus,5000);return}
+  missed=false;status=s;if(loaded)applyLocal();
+}
+/* a hint in the lower right corner, once after a session: five seconds, and never again if you say so.
+   It waits while the pointer or the focus is on it */
+let tipT=0,tipDue=0;
+function tip(html){
+  clearTimeout(tipT);clearTimeout(tipDue);const t=$('tip');t.classList.toggle('on',!!html);if(!html){t.inert=true;return}
+  t.inert=false;t.innerHTML=`<p>${html}</p><div><button type="button" class="link" id="tipOff">Don't show again</button><button type="button" class="link" id="tipX">Close</button></div>`;tipT=setTimeout(tip,5000,'');
+}
+for(const n of ['pointerenter','focusin'])$('tip').addEventListener(n,()=>clearTimeout(tipT));
+for(const n of ['pointerleave','focusout'])$('tip').addEventListener(n,()=>{clearTimeout(tipT);tipT=setTimeout(tip,2500,'')});
+$('tip').addEventListener('click',e=>{if(e.target.id==='tipOff'){priv.noTip=true;save()}if(e.target.closest('button'))tip('')});
+function coachTip(wait){
+  clearTimeout(tipDue);if(coachReady||priv.noTip||priv.coach==='off')return;
+  tipDue=setTimeout(()=>{if(coachReady||inParty()||(timer&&timer.kind==='focus'))return;const pull='<code>ollama pull llama3.2:3b</code>';
+    tip(status.ollama?`Your coach needs one more step for real conversations: run ${pull} in a terminal.`:status.installed?'Your AI coach is asleep. Start Ollama from the Start menu and it wakes up.':`For real conversations with your coach, install Ollama (free, from ollama.com) and run ${pull}.`)},wait);
+}
 
 /* ---------- reminders: desktop notifications while Steady is open ---------- */
 function notify(title,body){
@@ -626,41 +714,45 @@ setInterval(()=>{
   if(!loaded)return;
   const n=new Date(),now=n.getHours()*60+n.getMinutes(),near=(m,t)=>{const d=(m-t+1440)%1440;return d<3};
   const wake=minOf(profile.wake),bed=minOf(profile.sleep),d=day();
-  if(priv.rWake!==false&&near(now,wake)&&!d.wake)fire('wake','Good morning','Time to get up. Tap "I\'m up" in Steady, drink some water, and start with one small task.');
-  if(priv.rWind!==false&&near(now,(bed-45+1440)%1440))fire('wind','Wind down','45 minutes to bedtime. Dim the screens, close the day, and set tomorrow\'s top 3.');
-  if(priv.rBed!==false&&near(now,bed)&&!d.sleep)fire('bed','Bedtime','Tap "Going to sleep" and put your phone across the room. Tomorrow starts tonight.');
+  if(priv.rWake!==false&&near(now,wake)&&!d.wake)fire('wake','Good morning','Time to get up. Tap "I\'m up" in Habits.');
+  if(priv.rWind!==false&&near(now,(bed-45+1440)%1440))fire('wind','Wind down','45 minutes to bedtime. Close the day and choose tomorrow\'s tasks.');
+  if(priv.rBed!==false&&near(now,bed)&&!d.sleep)fire('bed','Bedtime','Tap "Going to sleep" in Habits and put your phone away.');
   // stand up after 50 minutes of focus without a break
   if(priv.rStretch!==false){
     const ss=d.sessions,lastBreak=ss.filter(s=>s.kind==='break').reduce((a,s)=>Math.max(a,s.start),0);
     let run=ss.filter(s=>s.kind==='focus'&&s.start>lastBreak&&Date.now()-s.start<3*3600e3).reduce((a,s)=>a+s.min,0);
     if(timer&&timer.kind==='focus')run+=(Date.now()-timer.start)/60000;
     if(timer&&timer.kind==='break')stretchTold=false;
-    if(run>=50&&!stretchTold){stretchTold=true;notify('Stand up for a minute','You\'ve focused for 50 minutes. Stand, stretch, and look at something far away.');toast('50 minutes of focus. Stand up and stretch for a minute.',7000)}
+    if(run>=50&&!stretchTold){stretchTold=true;const m='50 minutes of focus. Stand up and stretch for a minute.';notify('Steady',m);toast(m,7000)}
   }
 },30000);
 
 /* ---------- habits ---------- */
-const HB_START=['No phone for the first 30 min','Move for 20 min','Read 20 pages','Meditate 5 min','No social media before noon','Screens off 30 min before bed'];
 const hbStreak=id=>{let n=0,t=Date.now();if(!(days[dayKey(t)]?.hb||{})[id])t-=864e5;while((days[dayKey(t)]?.hb||{})[id]){n++;t-=864e5}return n};
-function addHabit(n){n=n.trim();if(!n)return;profile.habits=[...(profile.habits||[]),{id:uid(),n:n.slice(0,80)}];hasProfile=true;save('profile');render()}
+$('btnDay').addEventListener('click',()=>$('dayDlg').showModal());$('dayCancel').addEventListener('click',()=>$('dayDlg').close());
+function addHabit(n){n=n.trim();if(!n)return;profile.habits=[...(profile.habits||[]),{id:uid(),n:n.slice(0,80)}];save();render()}
 $('hbForm').addEventListener('submit',e=>{e.preventDefault();addHabit($('hbIn').value);$('hbIn').value=''});
-$('hbEmpty').innerHTML=HB_START.map(s=>`<button type="button">${esc(s)}</button>`).join('');
-$('hbEmpty').addEventListener('click',e=>{const b=e.target.closest('button');if(b)addHabit(b.textContent)});
-$('habits').addEventListener('change',e=>{
-  const r=e.target.closest('[data-h]');if(!r)return;const d=day();d.hb=d.hb||{};d.hb[r.dataset.h]=e.target.checked;saveDay();
-  const hs=profile.habits||[],h=hs.find(x=>x.id===r.dataset.h);
-  if(e.target.checked){const all=hs.every(x=>d.hb[x.id]);win(all?'Every habit done today. That\'s who you are becoming.':`Habit kept: ${h?h.n:''}.`,all)}else render();
+$('habits').addEventListener('click',e=>{
+  const row=e.target.closest('[data-h]'),h=row&&(profile.habits||[]).find(x=>x.id===row.dataset.h);if(!h)return;
+  if(e.target.closest('.rm')){profile.habits=profile.habits.filter(x=>x!==h);save();render();return}
+  const d=day(),hs=profile.habits;d.hb=d.hb||{};d.hb[h.id]=!d.hb[h.id];save();
+  if(d.hb[h.id]){flower(row,['#ffffff','#ffe08a','#7dffd6']);const all=hs.every(x=>d.hb[x.id]);win(all?'Every habit done today.':`Habit kept: ${h.n}.`,all)}else render();
 });
-$('habits').addEventListener('click',e=>{const b=e.target.closest('button[data-hdel]');if(!b)return;const h=(profile.habits||[]).find(x=>x.id===b.dataset.hdel);profile.habits=(profile.habits||[]).filter(x=>x.id!==b.dataset.hdel);save('profile');render();if(h)toast(`Removed "${h.n}".`)});
+const habitIcon=n=>/read|book|page|study/i.test(n)?'book':/meditat|breath|pray|yoga|gratitude/i.test(n)?'lotus':/move|walk|run|gym|exercise|workout|stretch|push/i.test(n)?'run':/sleep|bed|screen|phone|night|social/i.test(n)?'moon':/water|drink/i.test(n)?'wave':'star';
+function renderHabits(d){
+  const hs=profile.habits||[],box=$('habits'),key=JSON.stringify(hs);
+  if(box.dataset.key!==key){box.dataset.key=key;box.innerHTML=hs.map(h=>`<div class="habit" data-h="${esc(h.id)}"><span class="fill"></span><button type="button" class="do"><span></span><span class="t">${esc(h.n)}</span><small></small></button><button type="button" class="rm" aria-label="Remove habit: ${esc(h.n)}">${ic('x')}</button></div>`).join('')}
+  hs.forEach((h,i)=>{const row=box.children[i],on=!!(d.hb&&d.hb[h.id]),n=hbStreak(h.id),b=row.querySelector('.do');row.classList.toggle('done',on);row.style.setProperty('--p',on?1:0);b.setAttribute('aria-pressed',String(on));b.firstChild.innerHTML=ic(on?'ok':habitIcon(h.n));b.lastChild.textContent=n>1?n+' days':on?'Done':''});
+  title('habits',hs.length?`Habits, ${hs.filter(h=>d.hb&&d.hb[h.id]).length} of ${hs.length} done`:'Habits');
+}
 
 /* ---------- close the day ---------- */
 const scaleBtns=(id,key)=>{$(id).innerHTML=[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" aria-label="${n} of 5" aria-pressed="false">${n}</button>`).join('');
-  $(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day()[key]=+b.dataset.n;saveDay();render()})};
+  $(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;day()[key]=+b.dataset.n;save();render()})};
 scaleBtns('moodS','mood');scaleBtns('enS','energy');
 $('btnClose').addEventListener('click',()=>{
-  const d=day();d.note=$('jNote').value.trim();d.tomorrow=['tm1','tm2','tm3'].map(i=>$(i).value.trim()).filter(Boolean);d.closed=Date.now();saveDay();
-  win('Closed the day'+(d.tomorrow.length?', and tomorrow already has a plan.':'.'),true);
-  if(new Date().getHours()>=21||new Date().getHours()<4)setTimeout(()=>toast('Now tap "Going to sleep" and put the phone away. Good night.',6000),4200);
+  $('dayDlg').close();const d=day();d.note=$('jNote').value.trim();d.tomorrow=['tm1','tm2','tm3'].map(i=>$(i).value.trim()).filter(Boolean);d.closed=Date.now();save();
+  win('Closed the day'+(d.tomorrow.length?', and tomorrow has a plan.':'.'),true);
 });
 
 /* ---------- badges ---------- */
@@ -679,24 +771,19 @@ const BADGES=[
   ['habit','Habit hero','All habits done 5 days',()=>{const hs=profile.habits||[];return hs.length>0&&allDays().filter(d=>d.hb&&hs.every(h=>d.hb[h.id])).length>=5}],
   ['hours','Ten hours','10 hours focused',()=>allDays().reduce((a,d)=>a+focusMin(d),0)>=600],
   ['reflect','Self-aware','Close the day 5 times',()=>allDays().filter(d=>d.closed).length>=5]];
+const BADGE_ICON={first:'star',deep:'wave',ten:'grid',goal:'bolt',s3:'flame',s7:'ok',early:'sun',owl:'moon',tasks:'book',habit:'run',hours:'tree',reflect:'lotus'};
 function badgeCheck(){
   const got=BADGES.filter(b=>b[3]()).map(b=>b[0]);
-  $('badges').innerHTML=BADGES.map(([id,t,s])=>`<div class="badge${got.includes(id)?' got':''}"><svg viewBox="0 0 34 34" aria-hidden="true"><path d="M11 2h12l-3 9h-6z" fill="var(--lake)"/><circle cx="17" cy="21" r="11" fill="${got.includes(id)?'#f4c27a':'var(--line)'}"/><path d="M17 14l2.1 4.3 4.7.7-3.4 3.3.8 4.7-4.2-2.2-4.2 2.2.8-4.7-3.4-3.3 4.7-.7z" fill="#fff" opacity=".85"/></svg><b>${esc(t)}</b><small>${esc(s)}</small></div>`).join('');
+  $('badges').innerHTML=BADGES.map(([id,t,x])=>`<li class="${got.includes(id)?'on':''}" title="${esc(x)}"><i class="${got.includes(id)?'got':''}">${ic(BADGE_ICON[id])}</i>${esc(t)}<span class="sr">: ${esc(x)}${got.includes(id)?', earned':''}</span></li>`).join('');$('badgeCount').textContent=got.length;$('badgeOf').textContent=`of ${BADGES.length} badges`;
   if(!loaded)return;
   const seen=seenBadges;
   const fresh=seen?got.filter(id=>!seen.includes(id)):[];
   if(!seen||fresh.length){seenBadges=got;save()}
-  if(fresh.length){const b=BADGES.find(x=>x[0]===fresh[0]);setTimeout(()=>{toast('New badge: '+b[1]+'. '+b[2]+'.',5000);confetti(120)},4000)}
+  if(fresh.length){const b=BADGES.find(x=>x[0]===fresh[0]);const tell=()=>{toast('New badge: '+b[1]+'. '+b[2]+'.',5000);chime()};setTimeout(()=>!inParty()&&!waiting?tell():later.push(()=>setTimeout(tell,600)),4000)} // after the show of a finished session
 }
 
-/* ---------- daily thought ---------- */
-const THOUGHTS=['Start before you feel ready.','Small steps every day beat big plans someday.','You don\'t need more time. You need fewer distractions.','Do the hard thing first, while you\'re fresh.','A good day is built the night before.','Consistency is more important than intensity.','Progress, not perfection.','Your future self is watching. Make them proud.','Focus is saying no to a hundred good things.','Rest is part of the work.'];
-$('thought').textContent=THOUGHTS[Math.floor((Date.now()/864e5))%THOUGHTS.length];
-
 function renderMore(){
-  const d=day(),hs=profile.habits||[];
-  $('habits').innerHTML=hs.map(h=>`<div class="hb" data-h="${esc(h.id)}"><input type="checkbox" aria-label="Done today" ${d.hb&&d.hb[h.id]?'checked':''}><span>${esc(h.n)}</span><em>${hbStreak(h.id)?hbStreak(h.id)+'-day streak':''}</em><button data-hdel="${esc(h.id)}" aria-label="Remove habit">✕</button></div>`).join('');
-  $('hbEmpty').hidden=hs.length>0;
+  const d=day();renderHabits(d);
   for(const [id,k] of [['moodS','mood'],['enS','energy']])for(const b of $(id).children)b.setAttribute('aria-pressed',String(+b.dataset.n===d[k]));
   const act=document.activeElement&&document.activeElement.id;
   if(act!=='jNote'&&!$('jNote').value&&d.note)$('jNote').value=d.note;
@@ -704,153 +791,170 @@ function renderMore(){
   // heatmap
   const goal=+profile.goal||180,start=new Date(Date.now()-83*864e5-4*3600e3);
   let cells='<i style="visibility:hidden"></i>'.repeat(start.getDay());
-  for(let i=83;i>=0;i--){const k=dayKey(Date.now()-i*864e5),f=days[k]?focusMin(days[k]):0,r=Math.min(1,f/goal);cells+=`<i title="${esc(k)}: ${f} min" style="background:${f?`color-mix(in srgb,var(--lake) ${Math.round(20+80*r)}%,var(--card))`:'var(--card)'}"></i>`}
+  for(let i=83;i>=0;i--){const k=dayKey(Date.now()-i*864e5),f=days[k]?focusMin(days[k]):0,r=Math.min(1,f/goal);cells+=`<i title="${esc(k)}: ${f} min" ${f?`style="background:color-mix(in srgb,var(--g2) ${Math.round(20+80*r)}%,color-mix(in srgb,var(--g1) 30%,#0000))"`:''}></i>`}
   $('heat').innerHTML=cells;
   // mood rows
   const wk=[];for(let i=6;i>=0;i--){const k=dayKey(Date.now()-i*864e5);wk.push([k,days[k]])}
-  $('moodRows').innerHTML=wk.map(([k,x])=>`<div class="rw"><span>${esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'short',day:'numeric'}))}</span><div style="display:grid;gap:3px"><div class="track" style="height:7px"><i style="left:0;width:${(x&&x.mood||0)*20}%;background:var(--lake)"></i></div><div class="track" style="height:7px"><i style="left:0;width:${(x&&x.energy||0)*20}%;background:var(--sun)"></i></div></div><span>${x&&x.mood?esc(x.mood+' / '+(x.energy||'-')):'–'}</span></div>`).join('');
-  // on-track share from on-device presence
-  const p=d.presence,tot=p?['focused','looking','phone','drowsy','away'].reduce((a,k)=>a+(p[k]||0),0):0;
-  if(tot>=60)$('sOnTrack').textContent=Math.round(100*p.focused/tot)+'%';
+  $('moodRows').innerHTML=wk.map(([k,x])=>`<div class="rw"><span>${esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'short',day:'numeric'}))}</span><div style="display:grid;gap:3px"><div class="track thin"><i style="left:0;width:${(x&&x.mood||0)*20}%"></i></div><div class="track thin en"><i style="left:0;width:${(x&&x.energy||0)*20}%"></i></div></div><span>${x&&x.mood?esc(x.mood+' / '+(x.energy||'-')):'–'}</span></div>`).join('');
   badgeCheck();
 }
 
-/* ---------- living scene ---------- */
-const PAL={
-  night:{sky:['#0d1b2e','#2a4560'],h:['#2c4256','#213646','#182a35'],leaf:['#2f5b47','#244a3a'],cloud:.12},
-  dawn:{sky:['#88aed0','#f8cba6'],h:['#c7bcc6','#8fa79c','#5a806f'],leaf:['#6aa57a','#4b8560'],cloud:.75},
-  day:{sky:['#8cc5da','#e4f3ef'],h:['#b8d8ce','#7fb09f','#4e8a75'],leaf:['#74b383','#4f8e62'],cloud:.85},
-  dusk:{sky:['#4d6898','#f1a97f'],h:['#9a8fa8','#6a7f86','#3f6260'],leaf:['#4f8a68','#3a6e55'],cloud:.5}};
-function drawScene(){
-  const now=new Date(),hr=now.getHours()+now.getMinutes()/60;
-  const p=hr<5||hr>=21?'night':hr<8?'dawn':hr<17?'day':'dusk',c=PAL[p];
-  const d=day(),g=Math.min(1,focusMin(d)/(+profile.goal||180)),n=Math.min(24,tasksDone(d));
-  let s=`<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c.sky[0]}"/><stop offset="1" stop-color="${c.sky[1]}"/></linearGradient>
-  <radialGradient id="sg"><stop offset="0" stop-color="#fff3d6"/><stop offset="1" stop-color="#f4c27a"/></radialGradient></defs>
-  <rect width="1200" height="260" fill="url(#sk)"/>`;
-  if(p==='night'){for(let i=0;i<60;i++){const x=(i*197)%1200,y=(i*83)%150;s+=`<circle cx="${x}" cy="${y}" r="${i%5?1:1.8}" fill="#fff" opacity="${.35+(i%3)*.2}"/>`}
-    s+=`<circle cx="960" cy="62" r="26" fill="#f3efe0"/><circle cx="972" cy="54" r="24" fill="${c.sky[0]}"/>`}
-  else{const t=Math.min(1,Math.max(0,(hr-6)/13)),x=100+1000*t,y=190-150*Math.sin(Math.PI*t);
-    s+=`<circle cx="${x}" cy="${y}" r="58" fill="#fff3d6" opacity=".25"/><circle cx="${x}" cy="${y}" r="30" fill="url(#sg)"/>`}
-  s+=`<g class="drift" opacity="${c.cloud}">${[[80,60,1],[420,40,.8],[760,78,1.1]].map(([x,y,k])=>`<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="0" cy="0" rx="46" ry="14" fill="#fff"/><ellipse cx="-14" cy="-10" rx="22" ry="14" fill="#fff"/><ellipse cx="14" cy="-12" rx="18" ry="12" fill="#fff"/></g>`).join('')}</g>`;
-  s+=`<path d="M0 170C200 122 380 152 560 132S900 112 1200 152V260H0Z" fill="${c.h[0]}"/>
-  <path d="M0 202C180 162 360 192 520 177S860 152 1200 192V260H0Z" fill="${c.h[1]}"/>
-  <path d="M0 230C250 207 450 217 600 214S950 207 1200 224V260H0Z" fill="${c.h[2]}"/>`;
-  // flowers, one per finished task
-  const fc=['#f4c27a','#f2b5c4','#fff4e0','#e98f6a'];
-  for(let i=0;i<n;i++){const side=i%2?1:-1,x=600+side*(70+Math.floor(i/2)*42),y=222+((i*7)%6);
-    s+=`<line x1="${x}" y1="${y}" x2="${x}" y2="${y-14}" stroke="${c.leaf[1]}" stroke-width="2"/>`+[0,72,144,216,288].map(a=>`<circle cx="${x+5*Math.cos(a*Math.PI/180)}" cy="${y-16+5*Math.sin(a*Math.PI/180)}" r="3.6" fill="${fc[i%4]}"/>`).join('')+`<circle cx="${x}" cy="${y-16}" r="2.4" fill="#d9773a"/>`}
-  // tree grows with focus time
-  const th=14+96*g,tw=4+8*g,top=216-th;
-  s+=`<ellipse cx="610" cy="218" rx="${20+50*g}" ry="5" fill="#000" opacity=".12"/><g class="sway">`;
-  s+=`<path d="M${600-tw/2} 218L${600-tw/3} ${top}H${600+tw/3}L${600+tw/2} 218Z" fill="#6b4f3a"/><path d="M600 218L${600+tw/3} ${top}L${600+tw/2} 218Z" fill="#54402f"/>`;
-  if(g<.08)s+=`<ellipse cx="592" cy="${top}" rx="9" ry="4" fill="${c.leaf[0]}" transform="rotate(-25 592 ${top})"/><ellipse cx="608" cy="${top-2}" rx="9" ry="4" fill="${c.leaf[0]}" transform="rotate(25 608 ${top-2})"/>`;
-  else{const r=12+48*g;s+=`<circle cx="${600+r*.35}" cy="${top-r*.15}" r="${r*.8}" fill="${c.leaf[1]}"/><circle cx="${600-r*.4}" cy="${top}" r="${r*.75}" fill="${c.leaf[1]}"/><circle cx="600" cy="${top-r*.45}" r="${r}" fill="${c.leaf[0]}"/><circle cx="${600-r*.35}" cy="${top-r*.75}" r="${r*.35}" fill="#fff" opacity=".14"/>`;
-    if(g>=1)s+=[[-.4,-.2],[.3,-.6],[.1,.1],[-.1,-.9],[.5,-.1]].map(([a,b])=>`<circle cx="${600+a*r}" cy="${top+b*r}" r="5" fill="#e98f6a"/>`).join('')}
-  s+=`</g><rect y="234" width="1200" height="26" style="fill:var(--lake)"/>`+[180,470,830,1040].map((x,i)=>`<rect x="${x}" y="${242+(i%2)*7}" width="${60+i*12}" height="2" rx="1" fill="#fff" opacity=".18"/>`).join('');
-  $('scene').innerHTML=s;
+/* ---------- the day as a river: your sessions between getting up and bedtime ---------- */
+const RIVER='M6 40C40 8 66 8 98 34S156 66 188 40 236 12 258 30';
+function renderRiver(d){
+  const at=m=>{const x=new Date(Date.now()-4*3600e3);x.setHours(0,m,0,0);return +x};let from=d.wake||at(minOf(profile.wake)),to=at(minOf(profile.sleep));if(to<=from)to+=864e5;
+  const f=t=>Math.min(1,Math.max(0,(t-from)/(to-from))),ss=d.sessions.filter(x=>x.kind==='focus'),line=(a,l,c,x='')=>`<path d="${RIVER}" pathLength="1" fill="none" stroke="${c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${l.toFixed(4)} 2" stroke-dashoffset="${(-a).toFixed(4)}" ${x}/>`,now=f(Date.now());
+  $('river').innerHTML=`<svg viewBox="0 0 264 74" width="100%" role="img" aria-label="${ss.length} focus sessions today, ${focusMin(d)} minutes"><defs><linearGradient id="rv"><stop stop-color="var(--g3)"/><stop offset=".5" stop-color="var(--g2)"/><stop offset="1" stop-color="var(--g1)"/></linearGradient></defs>${line(0,1,'rgba(255,255,255,.14)')}${now>.01?line(0,now,'rgba(255,255,255,.20)'):''}${ss.map(x=>line(Math.min(.98,f(x.start)),Math.max(.008,x.min*60000/(to-from)),'url(#rv)','style="filter:drop-shadow(0 0 6px var(--g2))"')).join('')}</svg>`;
+  $('riverNote').textContent=ss.length?`${ss.length} ${ss.length===1?'session':'sessions'}`:'';
+  $('rhythmNote').textContent=(d.wake?'Up at '+hm(d.wake):'Up by '+hm(at(minOf(profile.wake))))+(d.sleep?', in bed at '+hm(d.sleep):', bed by '+hm(at(minOf(profile.sleep))));$('btnWake').hidden=!!d.wake;
 }
-setInterval(drawScene,300000);
 
-/* ---------- ambient sound (made in the browser) ---------- */
-let amb=null;
-$('ambient').addEventListener('change',e=>{
-  if(amb){amb.forEach(n=>{try{n.stop?n.stop():n.disconnect()}catch(x){}});amb=null}
-  const k=e.target.value;if(!k)return;
-  try{
-    actx=actx||new AudioContext();actx.resume();
-    const len=actx.sampleRate*4,buf=actx.createBuffer(1,len,actx.sampleRate),ch=buf.getChannelData(0);let last=0;
-    for(let i=0;i<len;i++){const w=Math.random()*2-1;if(k==='rain')ch[i]=w;else{last=(last+.02*w)/1.02;ch[i]=last*3.5}}
-    const src=actx.createBufferSource();src.buffer=buf;src.loop=true;
-    const gain=actx.createGain();gain.gain.value=k==='rain'?.05:.35;
-    let head=src;const nodes=[src,gain];
-    if(k==='rain'){const f=actx.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;f.Q.value=.6;src.connect(f);head=f;nodes.push(f)}
-    if(k==='waves'){const lfo=actx.createOscillator(),lg=actx.createGain();lfo.frequency.value=.09;lg.gain.value=.25;lfo.connect(lg).connect(gain.gain);lfo.start();nodes.push(lfo,lg)}
-    head.connect(gain).connect(actx.destination);src.start();amb=nodes;
-  }catch(x){toast('Sound is unavailable in this browser.')}
-});
+/* ---------- sound: made here in the browser. Each slider also changes the lake ---------- */
+let master=null;const chan={},vol={rain:0,wave:0,mist:0,bugs:0};
+const duck=on=>{if(master)master.gain.setTargetAtTime(on?.22:.8,actx.currentTime,on?.25:1.2)}; // quieter while victory music plays
+function sounds(){
+  if(master)return;actx=actx||new AudioContext();const ac=actx;master=ac.createGain();master.gain.value=.8;master.connect(ac.destination);
+  const noise=brown=>{const b=ac.createBuffer(1,ac.sampleRate*5,ac.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.4}else d[i]=w}const n=ac.createBufferSource();n.buffer=b;n.loop=true;n.start();return n};
+  const out=n=>{const g=ac.createGain();g.gain.value=0;g.connect(master);chan[n]=g;return g},filt=(t,f,q=.6)=>{const x=ac.createBiquadFilter();x.type=t;x.frequency.value=f;x.Q.value=q;return x},osc=(f,type='sine')=>{const o=ac.createOscillator();o.type=type;o.frequency.value=f;o.start();return o},gain=v=>{const g=ac.createGain();g.gain.value=v;return g};
+  noise().connect(filt('bandpass',2100,.5)).connect(out('rain'));noise(true).connect(filt('lowpass',420)).connect(out('mist'));
+  const sw=gain(.5);osc(.11).connect(gain(.42)).connect(sw.gain);noise(true).connect(filt('lowpass',900)).connect(sw).connect(out('wave'));
+  const cr=out('bugs');for(const [f,r] of [[4300,17],[4720,13]]){const a=gain(.5),e=gain(.5);osc(r,'square').connect(gain(.5)).connect(a.gain);osc(.37+r/90).connect(gain(.5)).connect(e.gain);osc(f).connect(a).connect(e).connect(cr)}
+}
+const MIX=[['rain','Rain','rain',.16],['wave','Waves','wave',.8],['mist','Soft noise','mist',.8],['bugs','Crickets','bug',.035]];
+$('mix').innerHTML=MIX.map(m=>`<label><span class="tube" style="--v:0"><i></i>${ic(m[2])}<input type="range" min="0" max="100" value="0" data-c="${m[0]}" aria-label="${m[1]}"></span>${m[1]}</label>`).join('');
+function mixer(k,v){
+  vol[k]=v;$('quiet').hidden=!Object.values(vol).some(Boolean);const i=$('mix').querySelector(`[data-c=${k}]`),S=Lake.state;i.value=v*100;i.parentNode.style.setProperty('--v',v*100);
+  try{if(v||master){sounds();actx.resume();chan[k].gain.setTargetAtTime(v*MIX.find(m=>m[0]===k)[3],actx.currentTime,.12)}}catch(x){toast('Sound is unavailable in this browser.')}
+  if(k==='rain')S.rain=v;if(k==='wave')S.wave=.25+v*.75;if(k==='mist')S.mist=v;if(k==='bugs')S.wind=.3+v*.7;
+}
+$('mix').addEventListener('input',e=>mixer(e.target.dataset.c,e.target.value/100));$('quiet').addEventListener('click',()=>Object.keys(vol).forEach(k=>mixer(k,0)));
 
 /* ---------- little moments ---------- */
 const RIDDLES=[['I speak without a mouth and hear without ears. I come alive with wind. What am I?','An echo.'],['The more you take, the more you leave behind. What are they?','Footsteps.'],['What gets wetter the more it dries?','A towel.'],['What has a head and a tail but no body?','A coin.'],['A programmer is told: "Buy a loaf of bread, and if they have eggs, get a dozen." They come home with 12 loaves. Why?','The shop had eggs.'],['What has keys but can\'t open locks?','A keyboard.'],['There are 10 kinds of people in the world. Who are they?','Those who understand binary, and those who don\'t.']];
 const TINY=['Drink a full glass of water.','Sit up tall and unclench your jaw.','Step into daylight for one minute.','Send a kind message to someone you appreciate.','Clear three things off your desk.','Smile, even if it feels silly. It works a little.'];
 const MOMENTS=[
-  ()=>{const [q,a]=RIDDLES[Math.floor(Math.random()*RIDDLES.length)];return{t:'Riddle break',b:q,ui:'<button id="mGo">Reveal</button>',go:()=>{$('mBody').textContent=q+'  '+a;$('mUi').innerHTML=''}}},
-  ()=>({t:'One good thing',b:'Write one thing that went well today, however small.',ui:'<input id="mIn" aria-label="Something good" placeholder="e.g. I started before I felt ready"><button id="mGo">Keep it</button>',go:()=>{const v=$('mIn').value.trim();if(v){(day().grat||(day().grat=[])).push(v);win('Noticed something good: '+v);nextMoment()}}}),
-  ()=>({t:'20-20-20 eye rest',b:'Look at something about 6 metres away for 20 seconds. Let your eyes go soft.',ui:'<button id="mGo">Start 20 s</button>',go:()=>countdown(20,'Rested your eyes.')}),
-  ()=>({t:'Shoulder reset',b:'Roll your shoulders back five times, reach your arms overhead, and breathe out slowly.',ui:'<button id="mGo">Start 30 s</button>',go:()=>countdown(30,'Took a stretch break.')}),
-  ()=>{const t=TINY[Math.floor(Math.random()*TINY.length)];return{t:'Tiny challenge',b:t,ui:'<button id="mGo">Done it</button>',go:()=>{win('Tiny challenge: '+t);nextMoment()}}},
-  ()=>({t:'Quick reflection',b:'Which one task would make today feel like a win?',ui:'<input id="mIn" aria-label="Your one task" placeholder="Type it and I\'ll add it"><button id="mGo">Add task</button>',go:()=>{const v=$('mIn').value.trim();if(v){addTask(v);toast('Added. Make it your next session.');nextMoment()}}})
+  ()=>{const [q,a]=RIDDLES[Math.floor(Math.random()*RIDDLES.length)];return{t:'Riddle break',b:q,ui:'<button type="button" class="btn" id="mGo">Reveal</button>',go:()=>{$('mBody').textContent=q+'  '+a;$('mUi').innerHTML=''}}},
+  ()=>({t:'One good thing',b:'Write one thing that went well today, however small.',ui:'<input id="mIn" aria-label="Something good" placeholder="e.g. I started early"><button type="button" class="btn" id="mGo">Keep it</button>',go:()=>{const v=$('mIn').value.trim();if(v){win('Noticed something good: '+v);nextMoment()}}}),
+  ()=>({t:'20-20-20 eye rest',b:'Look at something about 6 metres away for 20 seconds. Let your eyes go soft.',ui:'<button type="button" class="btn" id="mGo">Start 20 s</button>',go:()=>countdown(20,'Rested your eyes.')}),
+  ()=>({t:'Shoulder reset',b:'Roll your shoulders back five times, reach your arms overhead, and breathe out slowly.',ui:'<button type="button" class="btn" id="mGo">Start 30 s</button>',go:()=>countdown(30,'Took a stretch break.')}),
+  ()=>{const t=TINY[Math.floor(Math.random()*TINY.length)];return{t:'Tiny challenge',b:t,ui:'<button type="button" class="btn" id="mGo">Done it</button>',go:()=>{win('Tiny challenge: '+t);nextMoment()}}}
 ];
 let mCur=-1,mObj=null,mT=0;
 function countdown(sec,msg){clearInterval(mT);let s=sec;$('mUi').innerHTML='';const tick=()=>{$('mBody').textContent=s>0?`${s}…  breathe slowly.`:'';if(s--<=0){clearInterval(mT);win(msg);nextMoment()}};tick();mT=setInterval(tick,1000)}
-function nextMoment(glow){
+function nextMoment(){
   clearInterval(mT);let i;do{i=Math.floor(Math.random()*MOMENTS.length)}while(i===mCur&&MOMENTS.length>1);mCur=i;mObj=MOMENTS[i]();
-  $('mTitle').textContent=mObj.t;$('mBody').textContent=mObj.b;$('mUi').innerHTML=mObj.ui;
-  if(glow){$('moment').classList.add('glow');setTimeout(()=>$('moment').classList.remove('glow'),9000)}
+  title('moment',mObj.t);$('mBody').textContent=mObj.b;$('mUi').innerHTML=mObj.ui;
 }
 $('mUi').addEventListener('click',e=>{if(e.target.id==='mGo'&&mObj)mObj.go()});
 $('mUi').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='mIn'&&mObj){e.preventDefault();mObj.go()}});
 $('mNext').addEventListener('click',()=>nextMoment());
 nextMoment();
-setInterval(()=>{if(!timer||timer.kind!=='focus'){nextMoment(true);toast('A little moment is waiting for you in Today.')}},25*60000);
 
 /* ---------- thought parking ---------- */
-$('parkForm').addEventListener('submit',e=>{e.preventDefault();const v=$('parkIn').value.trim();if(!v)return;const d=day();(d.parked||(d.parked=[])).push({id:uid(),t:v});$('parkIn').value='';saveDay();render();toast('Parked. Back to your task; it\'ll be here later.')});
-$('parked').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(!b)return;const d=day();d.parked=(d.parked||[]).filter(x=>x.id!==b.dataset.p);saveDay();render()});
+// each one is a lantern on the lake (drawn by scene.js) with an invisible button on it, and a line in the Park a thought box
+const lit=new Map(); // id of the thought -> {lamp,b}
+$('parkForm').addEventListener('submit',e=>{e.preventDefault();const v=$('parkIn').value.trim();if(!v)return;const from=mid($('parkForm')),d=day();(d.parked||(d.parked=[])).push({id:uid(),t:v});$('parkIn').value='';save();panel('thoughts',false);syncLamps(from);render()});
+function letGo(id){const d=day(),x=lit.get(id),next=x&&document.activeElement===x.b;d.parked=(d.parked||[]).filter(p=>p.id!==id);save();render();chime(true);if(next)([...lit.values()].find(y=>!y.b.hidden)?.b||$('dock').querySelector('[data-panel=thoughts]')).focus({preventScroll:true})}
+$('parked').addEventListener('click',e=>{const b=e.target.closest('button[data-p]');if(b){letGo(b.dataset.p);$('parkIn').focus()}});
+function syncLamps(from){
+  if(!Lake.ok)return;const list=day().parked||[];
+  for(const [id,x] of lit)if(!list.some(p=>p.id===id)){Lake.letGo(x.lamp);x.b.remove();lit.delete(id)}
+  for(const p of list)if(!lit.has(p.id)){
+    const b=document.createElement('button'),x={lamp:0,b};let touch=false;lit.set(p.id,x);b.type='button';b.className='lantern';b.setAttribute('aria-label','Parked thought: '+p.t+'. Let it go');b.innerHTML=`<span aria-hidden="true">${esc(p.t)}<small>${matchMedia('(hover:none)').matches?'Tap again':'Click'} to let it go</small></span>`;
+    b.onpointerdown=e=>{touch=e.pointerType==='touch'};b.onpointerenter=b.onfocus=()=>Lake.lampHot(x.lamp,true);b.onpointerleave=e=>{if(e.pointerType!=='touch')Lake.lampHot(x.lamp,false)};b.onblur=()=>Lake.lampHot(x.lamp,false);
+    b.onclick=()=>{if(touch&&!b.classList.contains('show')){hush();b.classList.add('show');Lake.lampHot(x.lamp,true);return}letGo(p.id)}; // a finger can't hover, so the first tap only shows the words
+    b.hidden=true;$('app').append(b);x.lamp=Lake.park(from||null,placeLamps);if(!from)placeLamps();
+  }
+}
+function placeLamps(){for(const {lamp,b} of lit.values()){
+  const p=Lake.lampAt(lamp);if(!p)continue;b.hidden=view!=='today'&&view!=='break';b.style.cssText=`left:${p.x}px;top:${p.y}px;width:${Math.max(44,p.h*.92)}px;height:${Math.max(44,p.h*1.12)}px`;
+  const w=b.lastChild.offsetWidth/2,edge=16;b.style.setProperty('--shift',Math.max(0,edge+w-p.x)-Math.max(0,p.x+w-innerWidth+edge)+'px')}}
+function hush(but){for(const x of lit.values())if(x.b!==but&&x.b.classList.contains('show')){x.b.classList.remove('show');Lake.lampHot(x.lamp,false)}}
+addEventListener('pointerdown',e=>hush(e.target.closest('.lantern')));
 
 /* ---------- render ---------- */
 function render(){
-  drawScene();
-  $('parked').innerHTML=(day().parked||[]).map(x=>`<button data-p="${esc(x.id)}" title="Let it go">${esc(x.t)} ✕</button>`).join('');
-  const d=day(),h=new Date().getHours();
-  $('greet').textContent=h<5?'Still up?':h<12?'Good morning':h<17?'Good afternoon':'Good evening';
-  const fm=focusMin(d),goal=+profile.goal||180;
-  $('dayline').textContent=h<5?'It\'s late. The most productive thing now is sleep.':fm>=goal?`Goal hit: ${fm} of ${goal} focused minutes. Anything more is a bonus.`:`${fm} of ${goal} focused minutes so far. ${tasksDone(d)} of ${d.tasks.length} tasks done.`;
-  $('rhythmNote').textContent=[d.wake?'Up at '+hm(d.wake):'',d.sleep?'Bed at '+hm(d.sleep):''].filter(Boolean).join(' · ');
-  $('setupBanner').hidden=hasProfile;
-  // tasks
-  $('taskList').innerHTML=d.tasks.map(t=>`<li data-id="${esc(t.id)}" class="${t.done?'done':''}"><input type="checkbox" aria-label="Done" ${t.done?'checked':''}><span>${esc(t.t)}</span><button data-del="${esc(t.id)}" aria-label="Delete task">✕</button></li>`).join('');
-  $('emptyTasks').hidden=d.tasks.length>0;
-  const cur=$('curTask').value;
-  $('curTask').innerHTML='<option value="">Something not on my list</option>'+d.tasks.filter(t=>!t.done).map(t=>`<option>${esc(t.t)}</option>`).join('');
-  if([...$('curTask').options].some(o=>o.value===cur))$('curTask').value=cur;
-  // stats
-  $('sFocus').textContent=fm>=60?Math.floor(fm/60)+'h '+fm%60+'m':fm+'m';
-  $('sTasks').textContent=tasksDone(d);$('sSess').textContent=d.sessions.filter(s=>s.kind==='focus').length;
-  $('sOnTrack').textContent=d.checks.length?Math.round(100*d.checks.filter(c=>c.state==='focused').length/d.checks.length)+'%':'–';
-  $('winFeed').innerHTML=d.wins.length?d.wins.slice(0,6).map(w=>`<li>${esc(w.text)}<time>${esc(hm(w.at))}</time></li>`).join(''):'<li class="small">Your wins show up here: finished tasks, focus sessions, on-time mornings.</li>';
-  const st=streak();$('streakChip').textContent=st+'-day streak';
-  // progress
+  $('parked').innerHTML=(day().parked||[]).map(x=>`<li><button type="button" data-p="${esc(x.id)}">${esc(x.t)}<small>Let it go</small></button></li>`).join('');
+  syncLamps();syncFlowers();grow();
+  const d=day(),fm=focusMin(d),goal=+profile.goal||180;
+  $('dayline').textContent=`${fm} of ${goal} min today`;
+  renderTasks(d);renderRiver(d);
   const xp=totalXp(),lv=level(xp),next=(lv**2)*60;
-  $('pLevel').textContent=lv;$('pXp').textContent=` · ${xp} XP, ${next-xp} to next`;$('pStreak').textContent=st;
+  $('pLevel').textContent=lv;$('pXp').textContent=`${next-xp} XP to ${lv+1}`;$('pStreak').textContent=streak();
   const last=[];for(let i=13;i>=0;i--){const k=dayKey(Date.now()-i*864e5);last.push([k,days[k]||blankDay(k)])}
   const wk=last.slice(-7);
-  $('pWeek').textContent=(wk.reduce((a,[,x])=>a+focusMin(x),0)/60).toFixed(1)+'h';
-  $('pWake').textContent=wk.filter(([,x])=>wakeOk(x)).length+' of 7';
-  const max=Math.max(goal,...last.map(([,x])=>focusMin(x)))*1.1;
-  $('bars').innerHTML=`<div class="goal" style="bottom:${goal/max*100}%"><span>goal ${goal}m</span></div>`+last.map(([k,x],i)=>`<div class="c${i===13?' today':''}" title="${esc(k)}: ${focusMin(x)} min"><i style="height:${focusMin(x)/max*100}%"></i></div>`).join('');
-  $('barsX').innerHTML=last.map(([k],i)=>`<span>${i%2&&i!==13?'':esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'narrow'}))}</span>`).join('');
+  const sum=l=>l.reduce((a,[,x])=>a+focusMin(x),0),w1=sum(wk),w0=sum(last.slice(0,7));
+  $('pWeek').textContent=w1>=60?`${Math.floor(w1/60)}h ${w1%60}m`:w1+' min';
+  $('pTrend').textContent=!w0?'':`${w1>=w0?`${Math.round((w1/w0-1)*100)}% more than`:`${Math.round((1-w1/w0)*100)}% less than`} the week before.`;
+  const max=Math.max(goal*1.15,...last.map(([,x])=>focusMin(x)));
+  Lake.bars(last.map(([,x])=>focusMin(x)/max),last.map(([,x])=>focusMin(x)>=goal));goalAt=goal/max;$('goalLine').firstElementChild.textContent=`goal ${goal} min`;{const hi=l=>Math.max(...l.map(([,x])=>focusMin(x)));$('goalLine').classList.toggle('l',hi(last.slice(-3))>goal*.95&&hi(last.slice(0,3))<hi(last.slice(-3)))} // the words go to the end where the columns are lower
+  $('days').innerHTML=last.map(([k,x],i)=>{const t=esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'narrow'}));return `<span title="${esc(k)}: ${focusMin(x)} min">${i===13?`<b>${t}</b>`:t}</span>`}).join('');
+  $('daysText').innerHTML=last.map(([k,x])=>`<li>${esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'long',day:'numeric',month:'long'}))}: ${focusMin(x)} minutes</li>`).join('');placeChart();
   // sleep rows: scale 8pm..noon (16h)
   const wT=minOf(profile.wake),pos=ts=>{const d0=new Date(ts);let m=d0.getHours()*60+d0.getMinutes()-1200;if(m<0)m+=1440;return Math.min(100,Math.max(0,m/960*100))};
-  const tgt=((wT-1200+1440)%1440)/960*100;
+  const tgt=((wT-1200+1440)%1440)/960*100;$('sleepGoal').textContent='up by '+profile.wake;
   $('sleepRows').innerHTML=wk.map(([k])=>{
     const prevD=days[dayKey(new Date(k+'T12:00').getTime()-864e5)],cur=days[k],s=prevD&&prevD.sleep,w=cur&&cur.wake;
     const bar=s&&w?`<i style="left:${pos(s)}%;width:${Math.max(2,pos(w)-pos(s))}%"></i>`:'';
     return `<div class="rw"><span>${esc(new Date(k+'T12:00').toLocaleDateString([], {weekday:'short',day:'numeric'}))}</span><div class="track">${bar}<b style="left:${tgt}%"></b></div><span>${w?esc(hm(w)):'–'}</span></div>`}).join('')+
-    `<div class="rw small"><span></span><div style="display:flex;justify-content:space-between"><span>8pm</span><span>midnight</span><span>4am</span><span>8am</span><span>noon</span></div><span>woke</span></div>`;
+    `<div class="rw"><span></span><div class="axis"><span>8pm</span><span>4am</span><span>noon</span></div><span>woke</span></div>`;
   const all=Object.values(days).flatMap(x=>x.wins).sort((a,b)=>b.at-a.at).slice(0,10);
   renderMore();renderPuzzles();renderScores();
   $('wall').innerHTML=all.length?all.map(w=>`<li>${esc(w.text)}<time>${esc(new Date(w.at).toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'}))}</time></li>`).join(''):'<li class="small">Your first win is one finished task away.</li>';
   paint();
 }
 
-/* ---------- routing ---------- */
-function route(){
-  const v=['today','coach','break','progress'].includes(location.hash.slice(1))?location.hash.slice(1):'today';
-  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  document.querySelectorAll('nav a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+/* ---------- views, dock and panels ---------- */
+let goalAt=0;
+const placeChart=()=>{if(!Lake.ok){$('goalLine').hidden=$('days').hidden=true;return}for(const e of [$('days'),$('goalLine')])e.style.width=Lake.stage()+'px';$('goalLine').style.top=Lake.barY(goalAt)-Lake.hor()+'px'};
+function go(v){
+  view=v;if(v!=='today')endShow(true);Lake.view(v);
+  document.querySelectorAll('.stage').forEach(x=>x.hidden=x.dataset.v!==v);
+  document.querySelectorAll('#dock a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  for(const s of panels){s.hidden=!shown[v].includes(s.dataset.p);s.inert=false;s.classList.remove('in','out')} // each page keeps the panels you opened on it
+  spread=shown[v].includes('tasks');renderTasks(day());lay();
+  if(v==='coach')$('log').scrollTop=1e9;placeLamps();paint();
 }
-addEventListener('hashchange',route);route();
+const route=()=>{const v=location.hash.slice(1);go(['today','coach','break','progress'].includes(v)?v:'today')};
+addEventListener('hashchange',route);
+/* open or close a panel. Its place never changes, and the others stay as they are */
+function panel(id,on=!shown[view].includes(id)){
+  const l=shown[view],s=box(id);if(on===l.includes(id))return;
+  if(on){
+    openers[id]=document.activeElement;l.push(id);s.hidden=s.inert=false;s.classList.remove('out');lay();s.querySelector('.parts').scrollTop=0;s.scrollIntoView({block:'nearest'});s.classList.add('in');
+    (id==='thoughts'?$('parkIn'):id==='tasks'&&!day().tasks.length?$('taskIn'):s).focus({preventScroll:true});
+    if(id==='review')writeReview();
+    if(id==='tasks'){const ul=$('taskList');spread=reduce;ul.classList.add('fast');renderTasks(day());void ul.offsetWidth;ul.classList.remove('fast');if(!reduce)setTimeout(()=>{if(shown[view].includes('tasks')){spread=true;renderTasks(day())}},140)}
+  }else{
+    l.splice(l.indexOf(id),1);if(s.contains(document.activeElement)&&openers[id]?.isConnected)openers[id].focus({preventScroll:true});
+    s.classList.remove('in');if(reduce)s.hidden=true;else{s.inert=true;s.classList.add('out');setTimeout(()=>{if(s.classList.contains('out')){s.classList.remove('out');s.hidden=true}},240)}lay();
+  }
+}
+const tidy=()=>[...shown[view]].forEach(id=>panel(id,false));
+function lay(){
+  const l=shown[view];for(const c of ['L','R'])document.body.classList.toggle('on'+c,l.some(id=>box(id).parentNode.id==='col'+c));
+  for(const b of document.querySelectorAll('[data-panel]')){b.setAttribute('aria-controls','p-'+b.dataset.panel);b.setAttribute('aria-expanded',String(l.includes(b.dataset.panel)))}room();
+}
+// style.css says how much room the open panels take from the middle of the page, and the lake makes way as well
+function room(){const c=getComputedStyle(document.body),px=n=>parseFloat(c.getPropertyValue(n))||0;Lake.room(px('--l'),px('--r'));placeChart()}
+// The first time glass and glow are drawn, the graphics card needs a moment. Drawing a copy of two panels unseen at the start keeps the first click smooth
+function rehearse(){
+  const c=document.createElement('div');c.className='col ghost';c.inert=true;c.setAttribute('aria-hidden','true');for(const id of ['tasks','sounds']){const s=box(id).cloneNode(true);s.hidden=false;c.append(s)}
+  [...c.querySelectorAll('.task')].forEach((li,i)=>li.style.cssText=`--y:${i*70}px;--k:1;--z:9;opacity:1`);for(const e of c.querySelectorAll('[id]'))e.removeAttribute('id');
+  $('app').append(c);setTimeout(()=>c.remove(),500);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-panel],[data-close]');if(b)b.dataset.close?panel(b.dataset.close,false):panel(b.dataset.panel)});
+// icons grow near the pointer. Only the icon does, and never beyond its own place in the bar
+$('dock').addEventListener('pointermove',e=>{if(reduce||e.pointerType==='touch')return;for(const b of $('dock').querySelectorAll('a,button')){const q=b.getBoundingClientRect(),d=Math.abs(e.clientX-q.left-q.width/2);b.style.setProperty('--m',1+.18*Math.max(0,Math.cos(Math.min(1,d/110)*Math.PI/2)))}});
+$('dock').addEventListener('pointerleave',()=>$('dock').querySelectorAll('a,button').forEach(b=>b.style.setProperty('--m',1)));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){const last=shown[view].at(-1);if(last)panel(last,false);else endShow(true)}}); // Esc closes the panel you opened last
+addEventListener('resize',()=>{room();placeLamps()});
+/* colours */
+function applyLook(n){if(!Lake.SETS[n])n='afterglow';priv.look=n;document.documentElement.dataset.set=n;Lake.set(n);for(const b of $('sets').children){const on=b.dataset.s===n;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1}try{localStorage.setItem('steady.look',n)}catch(e){}}
+$('sets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){applyLook(b.dataset.s);save()}});
+$('sets').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const l=[...$('sets').children],b=l[(l.indexOf(e.target)+d+l.length)%l.length];b.focus();b.click()});
+try{applyLook(localStorage.getItem('steady.look')||'afterglow')}catch(e){} // before your data arrives, so that the colours don't jump
+setLen(25);route();
 
 /* ---------- drafts survive a reload ---------- */
 function snap(){try{localStorage.setItem('steady.draft',JSON.stringify({task:$('taskIn').value,msg:$('chatIn').value}))}catch(e){}}
@@ -859,6 +963,6 @@ try{const s=JSON.parse(localStorage.getItem('steady.draft')||'{}');if(s.task)$('
 
 /* ---------- start ---------- */
 drawChat();
-refreshStatus().then(boot);
+refreshStatus();boot();
 setInterval(refreshStatus,60000);
 }
