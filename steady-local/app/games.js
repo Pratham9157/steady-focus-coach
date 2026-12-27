@@ -1,8 +1,7 @@
-// Small games for Steady: a 60-second warm-up before focus, and two quick ones for breaks.
+// Small games for Steady: a 60-second warm-up before focus, and the games for breaks (six of them are in boards.js).
 // Each one draws into `stage`, reports back through callbacks, and returns a stop() function.
-const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), { className: cls || '' }, props);
+import { el, shuffle, hunt, lights, slide, out, merge, sudoku } from './boards.js';
 const rand = (a, b) => a + Math.random() * (b - a);
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /* ---------- warm-up: follow the dot, then tap only the gold circles ---------- */
 const WARM_SEC = 60, DOT_SEC = 30, BEAT = 1.4, SHOW = 1;
@@ -124,7 +123,14 @@ function reaction(stage, { say, done }) {
   return () => clearTimeout(timer);
 }
 
-export const GAMES = {
-  memory: { title: 'Memory match', start: memory, better: (a, b) => a.moves < b.moves || (a.moves === b.moves && a.sec < b.sec), text: r => `${r.moves} moves in ${r.sec} s` },
-  reaction: { title: 'Reaction test', start: reaction, better: (a, b) => a.ms < b.ms, text: r => `${r.ms} ms on average` },
+const time = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, faster = (a, b) => a.sec < b.sec, fewer = (a, b) => a.moves < b.moves || (a.moves === b.moves && a.sec < b.sec);
+export const GAMES = { // the name, the picture, how to start it, which of two results is better, and a result in words
+  memory: { title: 'Memory match', pic: 'grid', start: memory, better: fewer, text: r => `${r.moves} moves in ${time(r.sec)}` },
+  reaction: { title: 'Reaction test', pic: 'bolt', start: reaction, better: (a, b) => a.ms < b.ms, text: r => `${r.ms} ms on average` },
+  hunt: { title: 'Number hunt', pic: 'count', start: hunt, better: faster, text: r => time(r.sec) },
+  lights: { title: 'Light echo', pic: 'lights', start: lights, better: (a, b) => a.row > b.row, text: r => `${r.row} in a row` },
+  slide: { title: 'Sliding tiles', pic: 'slide', start: slide, better: faster, text: r => `${time(r.sec)}, ${r.moves} moves` },
+  out: { title: 'Lanterns out', pic: 'lamp', start: out, better: fewer, text: r => `${r.moves} taps in ${time(r.sec)}` },
+  merge: { title: '2048', pic: 'merge', start: merge, better: (a, b) => a.score > b.score, text: r => `${r.score} points` },
+  sudoku: { title: 'Mini sudoku', pic: 'nine', start: sudoku, better: faster, text: r => time(r.sec) },
 };

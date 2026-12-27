@@ -1,5 +1,5 @@
 // Steady local server. Serves the app and stores your data in ./data, on this PC only.
-// It listens on 127.0.0.1, so nothing else on your network can reach it.
+// It listens on 127.0.0.1, so nothing else on your network can reach it. main.mjs runs it inside Steady's window.
 import http from 'node:http';
 import { readFile, writeFile, rename, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
@@ -8,8 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
-const PORT = +process.env.STEADY_PORT || 5178;
-const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+let port = +process.env.STEADY_PORT || 5178, HOSTS = new Set();
 const OLLAMA = process.env.OLLAMA_HOST_URL || 'http://127.0.0.1:11434';
 const DATA = process.env.STEADY_DATA || join(ROOT, 'data'), STATE = join(DATA, 'steady.json'), BACKUPS = join(DATA, 'backups');
 
@@ -22,7 +21,7 @@ const MOUNTS = [
   ['/', join(ROOT, 'app/')],
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.woff2': 'font/woff2',
   '.onnx': 'application/octet-stream', '.task': 'application/octet-stream', '.tflite': 'application/octet-stream', '.data': 'application/octet-stream' };
 
 // The page may only talk to this server: no outside scripts, fonts, images or network calls.
@@ -46,6 +45,8 @@ const readBody = (req, limit = 20e6) => new Promise((ok, no) => {
 });
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+let saving = Promise.resolve();
+export const settled = () => saving.catch(() => {}); // done when the last change is on the disk
 async function saveState(text) {
   await mkdir(BACKUPS, { recursive: true });
   const tmp = STATE + '.tmp';
@@ -111,7 +112,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/api/state') {
       if (req.method === 'GET') return send(res, 200, existsSync(STATE) ? await readFile(STATE, 'utf8') : '{}');
-      if (req.method === 'PUT') { const t = await readBody(req); JSON.parse(t); await saveState(t); return send(res, 200, { ok: true }); }
+      if (req.method === 'PUT') { const t = await readBody(req); JSON.parse(t); await (saving = saveState(t)); return send(res, 200, { ok: true }); }
       if (req.method === 'DELETE') { await rm(DATA, { recursive: true, force: true }); return send(res, 200, { ok: true }); }
     }
     if (p === '/api/status') return send(res, 200, await status());
@@ -121,23 +122,27 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { send(res, 500, { error: String(e.message || e) }); }
 });
 
-function openApp() {
-  const url = `http://127.0.0.1:${PORT}/`;
-  if (process.env.STEADY_NO_OPEN) return;
-  const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-  const chrome = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(existsSync);
-  const exe = edge || chrome;
-  if (exe) spawn(exe, [`--app=${url}`, '--window-size=1280,860'], { detached: true, stdio: 'ignore' }).unref();
-  else spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore' }).unref();
+// Starts the server and gives back its address. If another program uses the port, the next free one is taken
+export function start() {
+  return new Promise((ok, no) => {
+    const first = port, base = () => `http://127.0.0.1:${port}`;
+    server.on('error', async e => {
+      if (e.code !== 'EADDRINUSE') return no(e);
+      const s = await fetch(base() + '/api/status', { signal: AbortSignal.timeout(4000) }).then(r => r.json()).catch(() => null);
+      if (s && 'vision' in s) return ok(base()); // that is Steady itself
+      if (port - first > 9) return no(new Error(`The ports ${first} to ${port} are all in use.`));
+      listen(port + 1);
+    });
+    const listen = n => { port = n; HOSTS = new Set([`127.0.0.1:${n}`, `localhost:${n}`]); server.listen(n, '127.0.0.1', () => ok(base())); };
+    listen(port);
+  });
 }
 
-server.on('error', e => {
-  if (e.code === 'EADDRINUSE') { console.log('Steady is already running. Opening it.'); openApp(); setTimeout(() => process.exit(0), 500); }
-  else { console.error(e); process.exit(1); }
-});
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Steady is running at http://127.0.0.1:${PORT}/  (only reachable from this PC)`);
-  console.log(`Your data: ${STATE}`);
-  console.log('Keep this window open while you use Steady. Close it to stop.');
-  openApp();
-});
+// `node server.mjs` opens the window as well (older shortcuts do this). With STEADY_NO_OPEN it is only the server
+if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
+  if (process.env.STEADY_NO_OPEN) start().then(url => console.log(`Steady is running at ${url}/  (only reachable from this PC)`), e => { console.error(e); process.exit(1); });
+  else {
+    const exe = join(ROOT, 'runtime', 'Steady.exe'), opt = { cwd: ROOT, detached: true, stdio: 'ignore' };
+    if (existsSync(exe)) spawn(exe, [], opt).unref(); else spawn('start "Steady" start.bat', { ...opt, shell: true }).unref(); // the first start, in a window that shows how far it is
+  }
+}

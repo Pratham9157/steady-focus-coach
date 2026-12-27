@@ -1,6 +1,6 @@
 # Work by others in Steady's design
 
-The lake, the tree, the lanterns, the shows and all the music and sounds were made for Steady.
+The lake, the tree, the lanterns, the shows, the victory music, and the rain, waves, wind, crickets, bowls and soft noise were made for Steady.
 Some moving parts of the interface were rewritten in plain JavaScript and CSS after components from two open libraries.
 
 ## Motion Primitives
@@ -50,6 +50,23 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Recordings
+
+All of them were cut, evened out in loudness and converted to Opus. The nature recordings were also made into loops without a seam, and the thunder was softened.
+
+| In the app | Recording | By | Licence |
+|---|---|---|---|
+| Piano (`piano-*.ogg`) | [Salamander Grand Piano](https://archive.org/details/SalamanderGrandPianoV3) | Alexander Holm | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Guitar (`guitar-*.ogg`) | [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments), acoustic guitar | Nicholaus Brosowsky, from samples of the University of Iowa | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Fire | [Campfire sound ambience](https://commons.wikimedia.org/wiki/File:Campfire_sound_ambience.ogg) | Glaneur de sons | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+| Birds | [Birdsong mild sunny day](https://commons.wikimedia.org/wiki/File:Birdsong_mild_sunny_day.ogg) | stephan | Public domain |
+| Thunder | [Thunderstorm after hot summer day](https://commons.wikimedia.org/wiki/File:Thunderstorm_after_hot_summer_day_17_minutes_02_of_04.ogg) | stephan | Public domain |
+| Stream | [Stream, river, water, up close](https://commons.wikimedia.org/wiki/File:433589_jackthemurray_stream-river-water-up-close.wav) | jackthemurray | CC0 |
+
+## Fetched at the first start
+
+These are not in this repository. `scripts/setup.ps1` gets them from their makers, and the programs bring their licence along: [Electron](https://github.com/electron/electron) (MIT, with Chromium, see `runtime/LICENSES.chromium.html`), [MediaPipe](https://github.com/google-ai-edge/mediapipe) and its models (Apache 2.0), [Transformers.js](https://github.com/huggingface/transformers.js) (Apache 2.0), [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and [Whisper base.en](https://huggingface.co/Xenova/whisper-base.en) (Apache 2.0).
 
 ## Lexend and Newsreader
 

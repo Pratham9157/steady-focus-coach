@@ -2,6 +2,7 @@ import {PUZZLES} from './puzzles.js';
 import {GAMES,warmUp} from './games.js';
 import {Lake} from './scene.js';
 import {QUOTES,praise} from './words.js';
+import {SOUNDS,soundscape} from './sounds.js';
 import {SHOW_NAMES,hitsOf,prepare,playMusic,stopMusic} from './cheer.js';
 {
 const $=id=>document.getElementById(id);
@@ -46,7 +47,7 @@ async function flush(){
   if(saving){again=true;return}
   saving=true;
   try{const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:stateText()});if(!r.ok)throw 0;note('')}
-  catch(e){note('Could not save. Is the Steady server window still open?')}
+  catch(e){note('Could not save. Close Steady and open it again.')}
   saving=false;if(again){again=false;flush()}
 }
 async function boot(){
@@ -61,7 +62,7 @@ async function boot(){
     }
     loaded=true;carry();drawChat();applyLocal();applyLook(priv.look);$('vicVol').value=priv.vic??70;render();tuneUp();rehearse();
     note('');
-  }catch(e){note('Could not reach the Steady server. Start Steady with start.bat.')}
+  }catch(e){note('Your data could not be loaded. Close Steady and open it again.')}
 }
 // tomorrow's top 3 from yesterday become today's first tasks, once
 function carry(){
@@ -220,7 +221,8 @@ function skyWords(on){
   if(change){q.classList.add('bye');p.classList.add('bye');saidT=setTimeout(show,900)}else show();
 }
 const grow=(extra=0)=>Lake.grow((focusMin(day())+extra)/(+profile.goal||180));
-try{const w=new Worker('tick.js');w.onmessage=paint;w.onerror=()=>setInterval(paint,1000)}catch(e){setInterval(paint,1000)}
+const tock=()=>{paint();if(scape)scape.beat()};
+try{const w=new Worker('tick.js');w.onmessage=tock;w.onerror=()=>setInterval(tock,1000)}catch(e){setInterval(tock,1000)}
 /* the length of a session: drag along the ticks, or use the arrow keys */
 const TICKS=24;$('scrub').innerHTML='<i></i>'.repeat(TICKS)+[25,50,90].map(m=>`<span style="left:calc(14px + (100% - 28px)*${(m/5-1)/(TICKS-1)})">${m}</span>`).join('');
 const ticks=[...$('scrub').querySelectorAll('i')];
@@ -293,7 +295,7 @@ let stream=null,video=null,watcher=null,watcherP=null,loopT=0;
 const pres=d=>{const p=d.presence||(d.presence={});for(const k of ['focused','looking','phone','drowsy','away'])p[k]=p[k]||0;return p};
 let sig={face:false,facing:false,eyes:true,phone:false,person:false},lastFace=0,lastPerson=0,lastPhone=0,closedSince=0,
   epi={st:'focused',since:Date.now(),nudged:false},secs=0,tickN=0,lastSec=0;
-const LOCAL_TXT={focused:'Facing your work',looking:'Looking away from your work',phone:'Phone spotted',drowsy:'Eyes closing. Sleepy?',away:'Away from your desk'};
+const LOCAL_TXT={focused:'Facing your work',looking:'Looking away',phone:'Phone spotted',drowsy:'Eyes closing. Sleepy?',away:'Away from your desk'};
 const NUDGE={
   looking:['Eyes back on the work. You were doing great.','Back to it. Two more minutes, then decide.'],
   phone:['Phone down. It will still be there on your break.','Put the phone face down, out of reach. You\'ve got this.','Your task can\'t wait as long as your phone can.'],
@@ -305,24 +307,25 @@ $('btnCam').addEventListener('click',async()=>{
   try{
     stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480}});
     video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=stream;
-    $('vidBox').replaceChildren(video);$('vidBox').hidden=$('camStatus').hidden=false;
+    $('vidBox').replaceChildren(video);
     await video.play();
-    $('btnCam').textContent='Stop camera';$('btnWatch').classList.add('on');$('btnWatch').lastChild.textContent='Camera on';
+    camLive(true);
     lastFace=lastPerson=Date.now();
     $('camStatus').textContent='Starting…';
     const ok=await loadWatcher();
-    if(!ok){$('camStatus').textContent='The camera reminders are not set up yet. Run setup.bat once, then restart Steady.';return}
+    if(!ok){$('camStatus').textContent='Not set up yet. Close Steady and open Steady.bat.';return}
     loop();
   }catch(e){
-    stream=null;$('camStatus').hidden=false;
-    $('camStatus').textContent=e&&e.name==='NotFoundError'?'No camera found on this PC.':e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow it in the address bar, then try again.':'The camera is not available.';
+    stopCam();$('camStatus').hidden=false;
+    $('camStatus').textContent=e&&e.name==='NotFoundError'?'No camera found on this PC.':e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow it in Windows under Settings, Privacy, Camera.':'The camera is not available.';
   }
 });
+// while it is on, the panel shrinks to a small picture (style.css, .live)
+function camLive(on){box('camera').classList.toggle('live',on);title('camera',on?'Camera':'Camera reminders');$('vidBox').hidden=$('camStatus').hidden=!on;$('btnWatch').classList.toggle('on',on);$('btnWatch').lastChild.textContent=on?'Camera on':'Camera';$('btnCam').textContent=on?'Stop':'Start camera';$('btnCam').setAttribute('aria-label',on?'Stop camera':'Start camera');lay()}
 function stopCam(){
   clearTimeout(loopT);
   stream&&stream.getTracks().forEach(t=>t.stop());stream=null;video=null;
-  $('vidBox').replaceChildren();$('vidBox').hidden=$('camStatus').hidden=true;
-  $('btnWatch').classList.remove('on');$('btnWatch').lastChild.textContent='Camera';$('btnCam').textContent='Start camera';
+  $('vidBox').replaceChildren();camLive(false);
 }
 function loop(){
   if(!video||!watcher)return;
@@ -520,7 +523,7 @@ function renderDeck(p,on,left,done){
   const d=$('deck'),key=[p&&p.id,p&&p.name,p&&p.url,on>0,Math.min(left,3)].join('|');
   $('pzDone').hidden=!p;$('pzDone').textContent=done?'Solved ✓':'I solved it';$('pzDone').setAttribute('aria-pressed',String(done));$('pzNext').hidden=!left;$('pzNext').textContent=p?'Another':'Pick one';$('pzRow').hidden=!p&&!left;
   if(d.dataset.key===key||d.dataset.busy)return;d.dataset.key=key;
-  const [c1,c2]=cardOf(p?p.id:'none'),name=p?p.name:!on?'No puzzles ticked':left?'A puzzle for your break':'All done for today',desc=p?p.desc:!on?'Add or tick some under My puzzles.':left?'':'They all come back tomorrow.';
+  const [c1,c2]=cardOf(p?p.id:'none'),name=p?p.name:!on?'No puzzles ticked':left?'A puzzle for your break':'All done for today',desc=p?p.desc:!on?'Add or tick some below.':left?'':'They all come back tomorrow.';
   d.innerHTML=`<div class="card${p&&left?' top':''}" style="--n:0;--r:0deg;z-index:9;--c1:${c1};--c2:${c2}"><h3>${esc(name)}</h3><p>${esc(desc)}</p>${p&&web(p.url)?`<a class="btn" href="${esc(web(p.url))}" target="_blank" rel="noopener" draggable="false">Open puzzle</a>`:''}</div>`+Array.from({length:Math.min(left,3)},(_,i)=>{const [a,b]=CARD[(CARD.findIndex(x=>x[0]===c1)+i+1)%CARD.length];return `<div class="card" aria-hidden="true" style="--n:${i+1};--r:${i%2?-2:2.4}deg;z-index:${8-i};--c1:${a};--c2:${b}"></div>`}).join('');
   const c=d.firstElementChild;if(!p||!left)return;let x0=null,dx=0;
   c.addEventListener('pointerdown',e=>{if(e.target.closest('a'))return;x0=e.clientX;c.setPointerCapture(e.pointerId);c.classList.add('drag')});
@@ -557,7 +560,8 @@ $('pzRestore').addEventListener('click',()=>{const back=PUZZLES.filter(x=>!puzzl
 
 /* ---------- warm-up and break games (games.js) ---------- */
 let playing='',stopPlay=null; // 'warm' or a key of GAMES
-const say=t=>$('playMsg').textContent=t;
+const say=t=>$('playMsg').textContent=t,keep=(kind,r)=>{const old=best[kind],top=!old||GAMES[kind].better(r,old);if(top){best[kind]=r;save();renderScores()}return top};
+$('games').innerHTML=Object.entries(GAMES).map(([k,g])=>`<button type="button" class="habit" data-game="${k}">${ic(g.pic)}<span class="t">${g.title}</span><small></small></button>`).join('');
 function haltPlay(){if(stopPlay)stopPlay();stopPlay=null}
 function renderScores(){for(const b of $('games').children){const k=b.dataset.game;b.querySelector('small').textContent=best[k]?GAMES[k].text(best[k]):''}}
 function openPlay(kind,title){
@@ -568,9 +572,8 @@ function openPlay(kind,title){
 }
 function runGame(kind){
   const g=GAMES[kind];openPlay(kind,g.title);
-  stopPlay=g.start($('stage'),{say,done:r=>{
-    const old=best[kind],isBest=!old||g.better(r,old);
-    if(isBest){best[kind]=r;save();renderScores()}
+  stopPlay=g.start($('stage'),{say,keep:r=>keep(kind,r),done:r=>{
+    const old=best[kind],isBest=keep(kind,r);
     say(`${g.text(r)}. ${!old?'That\'s your first score to beat.':isBest?'A new best!':'Your best is '+g.text(old)+'.'}`);
     $('playMain').hidden=false;$('playMain').focus();
   }});
@@ -628,7 +631,7 @@ if(window.speechSynthesis)speechSynthesis.onvoiceschanged=fillVoices;
 function missing(){
   const s=status,l=[];
   if(!coachReady)l.push(s.ollama?'<b>AI coach.</b> Run <code>ollama pull llama3.2:3b</code> in a terminal.':s.installed?'<b>AI coach.</b> Start Ollama from the Start menu.':'<b>AI coach.</b> Install Ollama (free, from ollama.com), then run <code>ollama pull llama3.2:3b</code> in a terminal.');
-  if(!s.vision||!s.voice)l.push(`<b>${[!s.vision&&'Camera reminders',!s.voice&&'Voice typing'].filter(Boolean).join(' and ')}.</b> Run setup.bat once.`);
+  if(!s.vision||!s.voice)l.push(`<b>${[!s.vision&&'Camera reminders',!s.voice&&'Voice typing'].filter(Boolean).join(' and ')}.</b> Close Steady, then open Steady.bat in its folder.`);
   return l;
 }
 const openSet=()=>{$('fWake').value=profile.wake;$('fSleep').value=profile.sleep;$('fGoal').value=profile.goal;$('fGoals').value=profile.goals;$('fInt').value=profile.interests;
@@ -705,7 +708,7 @@ function coachTip(wait){
 
 /* ---------- reminders: desktop notifications while Steady is open ---------- */
 function notify(title,body){
-  try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification(title,{body,icon:'/icon.svg',tag:title});n.onclick=()=>{window.focus();n.close()}}}catch(e){}
+  try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification(title,{body,icon:'/icon.svg',tag:title});n.onclick=()=>{if(window.steadyWindow)window.steadyWindow.front();else window.focus();n.close()}}}catch(e){}
 }
 let fired={};try{fired=JSON.parse(localStorage.getItem('steady.rem')||'{}')}catch(e){}
 const fire=(key,title,body)=>{const k=dayKey()+':'+key;if(fired[k])return;fired[k]=1;try{localStorage.setItem('steady.rem',JSON.stringify(fired))}catch(e){}notify(title,body);toast(body,8000);chime()};
@@ -809,23 +812,15 @@ function renderRiver(d){
   $('rhythmNote').textContent=(d.wake?'Up at '+hm(d.wake):'Up by '+hm(at(minOf(profile.wake))))+(d.sleep?', in bed at '+hm(d.sleep):', bed by '+hm(at(minOf(profile.sleep))));$('btnWake').hidden=!!d.wake;
 }
 
-/* ---------- sound: made here in the browser. Each slider also changes the lake ---------- */
-let master=null;const chan={},vol={rain:0,wave:0,mist:0,bugs:0};
+/* ---------- sound (sounds.js). Some of the sliders also change the lake ---------- */
+let master=null,scape=null;const vol=Object.fromEntries(SOUNDS.map(s=>[s[0],0]));
 const duck=on=>{if(master)master.gain.setTargetAtTime(on?.22:.8,actx.currentTime,on?.25:1.2)}; // quieter while victory music plays
-function sounds(){
-  if(master)return;actx=actx||new AudioContext();const ac=actx;master=ac.createGain();master.gain.value=.8;master.connect(ac.destination);
-  const noise=brown=>{const b=ac.createBuffer(1,ac.sampleRate*5,ac.sampleRate),d=b.getChannelData(0);let l=0;for(let i=0;i<d.length;i++){const w=Math.random()*2-1;if(brown){l=(l+.02*w)/1.02;d[i]=l*3.4}else d[i]=w}const n=ac.createBufferSource();n.buffer=b;n.loop=true;n.start();return n};
-  const out=n=>{const g=ac.createGain();g.gain.value=0;g.connect(master);chan[n]=g;return g},filt=(t,f,q=.6)=>{const x=ac.createBiquadFilter();x.type=t;x.frequency.value=f;x.Q.value=q;return x},osc=(f,type='sine')=>{const o=ac.createOscillator();o.type=type;o.frequency.value=f;o.start();return o},gain=v=>{const g=ac.createGain();g.gain.value=v;return g};
-  noise().connect(filt('bandpass',2100,.5)).connect(out('rain'));noise(true).connect(filt('lowpass',420)).connect(out('mist'));
-  const sw=gain(.5);osc(.11).connect(gain(.42)).connect(sw.gain);noise(true).connect(filt('lowpass',900)).connect(sw).connect(out('wave'));
-  const cr=out('bugs');for(const [f,r] of [[4300,17],[4720,13]]){const a=gain(.5),e=gain(.5);osc(r,'square').connect(gain(.5)).connect(a.gain);osc(.37+r/90).connect(gain(.5)).connect(e.gain);osc(f).connect(a).connect(e).connect(cr)}
-}
-const MIX=[['rain','Rain','rain',.16],['wave','Waves','wave',.8],['mist','Soft noise','mist',.8],['bugs','Crickets','bug',.035]];
-$('mix').innerHTML=MIX.map(m=>`<label><span class="tube" style="--v:0"><i></i>${ic(m[2])}<input type="range" min="0" max="100" value="0" data-c="${m[0]}" aria-label="${m[1]}"></span>${m[1]}</label>`).join('');
+function sounds(){if(master)return;actx=actx||new AudioContext();master=actx.createGain();master.gain.value=.8;master.connect(actx.destination);scape=soundscape(actx,master)}
+$('mix').innerHTML=SOUNDS.map(([k,name,pic])=>`<label><span class="tube" style="--v:0"><i></i>${ic(pic)}<input type="range" min="0" max="100" value="0" data-c="${k}" aria-label="${name}"></span>${name}</label>`).join('');
 function mixer(k,v){
-  vol[k]=v;$('quiet').hidden=!Object.values(vol).some(Boolean);const i=$('mix').querySelector(`[data-c=${k}]`),S=Lake.state;i.value=v*100;i.parentNode.style.setProperty('--v',v*100);
-  try{if(v||master){sounds();actx.resume();chan[k].gain.setTargetAtTime(v*MIX.find(m=>m[0]===k)[3],actx.currentTime,.12)}}catch(x){toast('Sound is unavailable in this browser.')}
-  if(k==='rain')S.rain=v;if(k==='wave')S.wave=.25+v*.75;if(k==='mist')S.mist=v;if(k==='bugs')S.wind=.3+v*.7;
+  vol[k]=v;$('quiet').hidden=!Object.values(vol).some(Boolean);const i=$('mix').querySelector(`[data-c=${k}]`),S=Lake.state,fail=e=>{console.error(e);toast('This sound could not be played.')};i.value=v*100;i.parentNode.style.setProperty('--v',v*100);
+  try{if(v||master){sounds();actx.resume();scape.set(k,v).catch(fail)}}catch(e){fail(e)}
+  if(k==='rain')S.rain=v;if(k==='wave')S.wave=.25+v*.75;if(k==='mist')S.mist=v;if(k==='bugs'||k==='wind')S.wind=.3+Math.max(vol.bugs,vol.wind)*.7;
 }
 $('mix').addEventListener('input',e=>mixer(e.target.dataset.c,e.target.value/100));$('quiet').addEventListener('click',()=>Object.keys(vol).forEach(k=>mixer(k,0)));
 
@@ -932,7 +927,8 @@ function panel(id,on=!shown[view].includes(id)){
 }
 const tidy=()=>[...shown[view]].forEach(id=>panel(id,false));
 function lay(){
-  const l=shown[view];for(const c of ['L','R'])document.body.classList.toggle('on'+c,l.some(id=>box(id).parentNode.id==='col'+c));
+  const l=shown[view],small=id=>box(id).classList.contains('live')&&(view==='today'||view==='break'); // the small camera picture fits beside the timer
+  for(const c of ['L','R'])document.body.classList.toggle('on'+c,l.some(id=>!small(id)&&box(id).parentNode.id==='col'+c));
   for(const b of document.querySelectorAll('[data-panel]')){b.setAttribute('aria-controls','p-'+b.dataset.panel);b.setAttribute('aria-expanded',String(l.includes(b.dataset.panel)))}room();
 }
 // style.css says how much room the open panels take from the middle of the page, and the lake makes way as well

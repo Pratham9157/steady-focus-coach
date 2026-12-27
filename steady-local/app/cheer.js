@@ -52,7 +52,7 @@ function orchestra(ac, out, hall) {
 }
 
 /* ---------- playing a piece into memory ---------- */
-function hallSound(ac) { // the echo of a large room: noise that dies away and gets darker
+export function hallSound(ac) { // the echo of a large room: noise that dies away and gets darker
   const len = Math.round(ac.sampleRate * 2.8), b = ac.createBuffer(2, len, ac.sampleRate);
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0; for (let i = 0; i < len; i++) { const t = i / ac.sampleRate, k = .75 * Math.exp(-t * 1.5) + .06; l += ((Math.random() * 2 - 1) - l) * k; d[i] = l * Math.exp(-t * 2.2) * Math.min(1, t / .012); } }
   return b;

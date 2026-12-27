@@ -1,8 +1,12 @@
 # personal data: never commit
 steady-local/data/
-# reinstalled by setup.bat
+# what the window itself remembers (size, place, permissions)
+steady-local/profile/
+# fetched at the first start by scripts/setup.ps1
 node_modules/
 steady-local/models/
+steady-local/runtime*/
+steady-local/download/
 *.part
 *.log
 .env

@@ -1,7 +1,7 @@
 // The living lake behind Steady: sky, ridges and water in a shader, and a tree of thousands of grains of light on springs.
 // The tree grows with today's focus, a flower opens for each finished task or habit, parked thoughts are lanterns,
-// and a finished session sets off one of the shows in SHOWS. The break has a cove with water lilies and a boat, and the page of your
-// progress has lanterns: on the water, and one over each day you reached your goal. Without WebGL every function still exists and does nothing.
+// and a finished session sets off one of the shows in SHOWS. Beside the words of each page there are water lilies, reeds, fireflies and
+// square paper lanterns on the water (a parked thought is a round balloon, so the two can't be mixed up). Without WebGL every function still exists and does nothing.
 export const Lake = (() => {
   const canvas = document.getElementById('gl');
   const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
@@ -199,8 +199,48 @@ vec4 boat(vec2 p,float px){
 void main(){
   vec2 q=at();float px=1.1/(S*D),tilt=sin(T*.55+SEED)*.022;q=mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt))*q;vec4 o;
   if(q.y<=0.)o=boat(vec2(q.x,-q.y),px);
-  else{float w=(n(vec2(q.x*4.,q.y*30.-T*1.5))-.5)*(.05+.16*q.y);o=boat(vec2(q.x+w,q.y*1.05),.03)*.62*exp(-q.y*1.7);o.a=max(o.a,.5*smoothstep(1.05,.75,abs(q.x))*exp(-q.y*9.));}
+  else{float w=(n(vec2(q.x*4.,q.y*30.-T*1.5))-.5)*(.05+.16*q.y);o=boat(vec2(q.x+w,q.y*1.05),.03)*.62*exp(-q.y*1.7);o.a=max(o.a,.5*smoothstep(1.05,.75,abs(q.x))*exp(-q.y*9.));o.rgb+=vec3(1.,.66,.34)*exp(-pow((q.x+.56+w*2.)/(.10+.08*q.y),2.))*exp(-q.y*2.2)*smoothstep(0.,.12,q.y)*(.14+.55*pow(n(vec2(q.x*4.+T*.2,q.y*34.-T*1.2)),2.));}
   gl_FragColor=o*DIM;}`;
+  /* a square paper lantern on a small raft. It turns slowly, and its light lies on the water */
+  const riverFS = propHead + `
+vec4 lamp(vec2 p,float px){
+  float a=mod(SEED*1.9+T*.06,1.5708),K=.27,Q=.44;vec4 o=vec4(0.);vec3 wood=mix(vec3(.20,.105,.060),NEAR,.25);
+  float ca=cos(a+.7854),sa=sin(a+.7854);
+  for(int j=0;j<2;j++){float hh=j<1?.035:.095;vec2 g=vec2(p.x,(p.y-hh)/K);g=vec2(ca*g.x-sa*g.y,sa*g.x+ca*g.y);
+    float m=smoothstep(px*2.,-px*2.,max(abs(g.x),abs(g.y))-Q*.95);o=mix(o,vec4(j<1?wood*.45:wood*1.15+vec3(1.,.62,.26)*.42*exp(-length(vec2(p.x,(p.y-.05)*2.6))*2.4),1.),m);}
+  for(int j=0;j<2;j++)for(int i=0;i<4;i++){
+    float g0=a+float(i)*1.5708,nz=sin(g0+.7854);if((nz>0.)!=(j>0))continue;
+    float x0=cos(g0)*Q,x1=cos(g0+1.5708)*Q,w=abs(x1-x0),u=(p.x-x0)/(x1-x0);if(u<0.||u>1.)continue;
+    float lift=.10+mix(sin(g0),sin(g0+1.5708),u)*Q*K,v=(p.y-lift)/.80,m=smoothstep(-px,px,v)*smoothstep(1.+px,1.-px,v);
+    float fire=exp(-length(vec2(p.x*1.25,(v-.30)*.95))*2.3),e=min(u,1.-u)*w;
+    vec3 c=mix(mix(vec3(.86,.47,.17),A1*.8,.16),vec3(1.,.80,.46),smoothstep(.16,.62,fire));c=mix(c,vec3(1.,.95,.76),smoothstep(.52,.98,fire));
+    c*=(j>0?.66+.34*nz:1.12)*(.90+.20*n(vec2(u*9.+float(i)*4.,v*13.)+SEED));
+    float bar=max(max(smoothstep(.040+px,.040-px,e),smoothstep(.055+px,.055-px,min(v,1.-v))),.80*max(smoothstep(.013+px,.013-px,abs(u-.5)*w),smoothstep(.014+px,.014-px,min(abs(v-.36),abs(v-.67)))));
+    c=mix(c,wood*(.55+1.5*fire),bar*(j>0?1.:.7));o=mix(o,vec4(c,1.),m);}
+  return o;}
+void main(){
+  vec2 q=at();float px=1./(S*D)+.004;vec4 o=vec4(0.);vec3 am=vec3(1.,.72,.38);float fl=1.+.10*(n(vec2(T*2.1,SEED*31.))-.5);
+  if(q.y<=.10)o=lamp(vec2(q.x,-q.y),px);
+  o.rgb+=am*(1.-.75*o.a)*exp(-length((q+vec2(0.,.45))*vec2(1.05,.95))*3.1)*.46*fl;
+  float k=max(q.y,0.);
+  if(q.y>0.){
+    float w1=n(vec2(q.x*2.2+SEED*5.,k*13.-T*1.5))-.5,w2=n(vec2(q.x*5.-T*.4,k*27.-T*2.3))-.5,x=q.x+(w1+w2*.45)*(.10+.36*k);
+    vec4 r=lamp(vec2(x,k*1.12+w1*.10),.05)*exp(-k*1.25)*.50*(1.-o.a);o+=vec4(r.rgb*fl,r.a*.7);
+    float gl=pow(n(vec2(q.x*1.7+T*.22+SEED,k*17.-T*1.25)),2.4);o.rgb+=am*exp(-pow(x/(.24+.12*k),2.))*exp(-k*1.05)*(.10+1.25*gl)*.62*fl*smoothstep(2.4,1.6,k)*(1.-.8*o.a);}
+  gl_FragColor=vec4(min(o.rgb,vec3(1.)),min(o.a,1.))*DIM;}`;
+  /* a round paper lantern with ribs that hangs: on the bow of the boat, and over the days on which you reached your goal */
+  const globeFS = propHead + `
+void main(){
+  vec2 q=at();q.y=-q.y;q=mat2(cos(O),-sin(O),sin(O),cos(O))*(q-vec2(0.,1.))+vec2(0.,1.);float px=1./(S*D)+.004;vec4 o=vec4(0.);
+  vec3 warm=mix(vec3(1.,.58,.32),A1,.30),gold=vec3(.62,.36,.14);float fl=1.+.08*(n(vec2(T*2.,SEED*17.))-.5);
+  o=mix(o,vec4(gold*.8,1.),smoothstep(.016+px,.016-px,abs(q.x))*step(.90,q.y)*step(q.y,1.10));
+  o=mix(o,vec4(mix(HEART,gold,.55)*.9,1.),smoothstep(.030+px,.030-px,abs(q.x)-.022*smoothstep(.06,-.16,q.y))*step(-.17,q.y)*step(q.y,.08));
+  vec2 e=(q-vec2(0.,.50))/vec2(.43,.375);float r=length(vec2(e.x,sign(e.y)*pow(abs(e.y),1.18))),cv=sqrt(max(0.,1.-min(r*r,1.))),m=smoothstep(1.+px*2.6,1.-px*2.6,r);
+  float rib=abs(fract(e.y*4.5+.5-cv*.10)-.5)*2.;vec3 c=mix(warm*.62,vec3(1.,.80,.50),smoothstep(.25,.95,cv));c=mix(c,vec3(1.,.95,.80),smoothstep(.45,0.,length(e*vec2(1.,.9)+vec2(0.,.12)))*.85);
+  c*=1.-.34*smoothstep(.70,1.,rib);c*=.80+.20*cv;o=mix(o,vec4(c*fl,1.),m);
+  float cap=smoothstep(.165+px,.165-px,abs(q.x))*(smoothstep(px,-px,abs(q.y-.875)-.032)+smoothstep(px,-px,abs(q.y-.125)-.032));o=mix(o,vec4(gold*(.75+.5*smoothstep(.16,0.,abs(q.x))),1.),clamp(cap,0.,1.));
+  o.rgb+=mix(vec3(1.,.70,.36),A1,.12)*(1.-.8*o.a)*exp(-length(q-vec2(0.,.5))*3.0)*.50*fl*smoothstep(1.5,.9,length(q-vec2(0.,.5)));
+  gl_FragColor=vec4(min(o.rgb,vec3(1.)),o.a)*DIM;}`;
   const reedFS = propHead + `
 void main(){
   vec2 q=at();q.y=-q.y;float px=1.1/(S*D);vec4 o=vec4(0.);
@@ -226,7 +266,7 @@ void main(){
     const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const x = gl.getActiveUniform(p, i); u[x.name] = gl.getUniformLocation(p, x.name); }
     return { p, u };
   };
-  const skyP = prog(quadVS, skyFS), blitP = prog(quadVS, blitFS), dotP = prog(dotVS, dotFS), lampP = prog(quadVS, lampFS), veilP = prog(quadVS, veilFS), flowP = prog(flowVS, flowFS), propP = { lily: prog(quadVS, lilyFS), boat: prog(quadVS, boatFS), reed: prog(quadVS, reedFS) };
+  const skyP = prog(quadVS, skyFS), blitP = prog(quadVS, blitFS), dotP = prog(dotVS, dotFS), lampP = prog(quadVS, lampFS), veilP = prog(quadVS, veilFS), flowP = prog(flowVS, flowFS), propP = { lily: prog(quadVS, lilyFS), boat: prog(quadVS, boatFS), reed: prog(quadVS, reedFS), river: prog(quadVS, riverFS), globe: prog(quadVS, globeFS) };
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const tex = gl.createTexture(), fbo = gl.createFramebuffer(), grainsBuf = gl.createBuffer(), starsBuf = gl.createBuffer(), flowBuf = gl.createBuffer(), flyBuf = gl.createBuffer();
   const aLoc = gl.getAttribLocation(dotP.p, 'a'), cLoc = gl.getAttribLocation(dotP.p, 'c'), faLoc = gl.getAttribLocation(flowP.p, 'a'), fbLoc = gl.getAttribLocation(flowP.p, 'b');
@@ -291,6 +331,18 @@ void main(){
   for (const t of spots) { t.r = .85 + rnd() * .3; t.turn = rnd() * 6.283; t.flat = .72 + rnd() * .22; t.lean = (rnd() - .5) * 1.1; }
   for (let i = 0; i < N; i++) { mixc[i] = rnd(); lakeX[i] = gauss() * 1.05; lakeY[i] = Math.pow(rnd(), 1.6); spring[i] = 9 + rnd() * 26; phase[i] = rnd() * 6.283; }
 
+  // the star of the coach: eight points, each with a light and a dark side. u: how far out, F: direction, L: length, W: sideways, A: brightness
+  const starP = new Uint8Array(N), starU = F(N), starF = F(N), starL = F(N), starW = F(N), starA = F(N);
+  for (let i = 0; i < N; i++) {
+    const r = rnd(), k = Math.floor(rnd() * 8), long = k % 2 === 0; starU[i] = rnd(); starF[i] = rnd() * 6.283;
+    if (kind[i] === 2) starP[i] = 0; else if (r < .13) { starP[i] = 1; starU[i] = r < .085 ? 1 : .925; } else if (r < .17) starP[i] = 2;
+    else {
+      const j = long || rnd() < .45 ? k : k - 1, main = j % 2 === 0, side = rnd() < .5 ? -1 : 1, q = rnd(), across = q < .26 ? 1 : q < .36 ? .02 : Math.sqrt(rnd()), wide = main ? .165 : .115, at = .125; // most points are long ones. A part of the grains draws their outline and their ridge
+      let u = q < .36 ? rnd() : 1 - Math.sqrt(rnd() * .98); const half = wide * (u < at ? u / at : (1 - u) / (1 - at));
+      starP[i] = 3; starF[i] = j * .7854; starL[i] = main ? (j % 4 ? .94 : 1.22) : .60; starU[i] = u; starW[i] = side * across * half; starA[i] = (q < .26 ? .62 : q < .36 ? .80 : side > 0 ? .62 : .17) * (1 - .25 * u);
+    }
+  }
+
   // a lotus for breaks: petals in three rows, kept as angle and length so it can open and close
   const lotA = F(N), lotL = F(N), lotW = F(N);
   for (let i = 0; i < N; i++) {
@@ -307,10 +359,10 @@ void main(){
   dealBars();
 
   /* ---- the running state ---- */
-  const X = F(ALL), Y = F(ALL), VX = F(ALL), VY = F(ALL), A = F(ALL), S = F(ALL), C = F(ALL * 3), CT = F(ALL * 3), out = F(ALL * 7), bloom = F(FL);
+  const X = F(ALL), Y = F(ALL), VX = F(ALL), VY = F(ALL), A = F(ALL), S = F(ALL), C = F(ALL * 3), CT = F(N * 3), CS = F(N * 3), out = F(ALL * 7), bloom = F(FL);
   const st = { view: 'today', g: .2, grown: .2, flowers: 0, talk: 0, talkNow: 0, breath: 0, breathNow: 0, rain: 0, wave: .25, mist: 0, wind: .3, warm: 0, warmNow: 0, dim: 1 };
   const mixNow = { rain: 0, wave: .25, mist: 0, wind: .3 };
-  let W = 1, H = 1, D = 1, bgK = .5, HOR = .4, horY = 1, set = SETS.afterglow, pal = {}, palT = {}, mx = -999, my = -999, mPush = 0, mAt = 0, flowA = 1, T = 0, last = 0, frame = 0, slow = 0, energy = 1, stars = 0, stageW = 600;
+  let W = 1, H = 1, D = 1, bgK = .5, HOR = .4, horY = 1, set = SETS.afterglow, pal = {}, palT = {}, mx = -999, my = -999, mPush = 0, mAt = 0, flowA = 1, T = 0, last = 0, frame = 0, slow = 0, energy = 1, stars = 0, stageW = 600, flowT = 0;
 
   function colours(first) {
     const L = set.leaf.map(hex), bark = hex(set.bark), du = hex(set.dust);
@@ -318,7 +370,8 @@ void main(){
       let c;
       if (kind[i] === 1) c = bark; else if (kind[i] === 3) c = du;
       else { const u = Math.min(1.999, Math.max(0, (tree.x[i] * .62 + tree.y[i] * .34 + .52) * 1.75 + (mixc[i] - .5) * .7)), k = Math.floor(u), f = u - k; c = L[k].map((v, j) => v + (L[k + 1][j] - v) * f); }
-      for (let j = 0; j < 3; j++) { CT[i * 3 + j] = c[j]; if (first) C[i * 3 + j] = c[j]; }
+      const white = hex(set.flower), far = Math.min(1, starP[i] === 3 ? starU[i] * 1.7 : starP[i] === 0 ? .6 : 1); // the star is white at its heart and takes the colours of the set further out
+      for (let j = 0; j < 3; j++) { CT[i * 3 + j] = c[j]; CS[i * 3 + j] = white[j] + ((starW[i] < 0 ? L[2][j] : L[1][j]) * .92 + white[j] * .08 - white[j]) * far; if (first) C[i * 3 + j] = c[j]; }
     }
     for (const k of ['top', 'mid', 'low', 'a1', 'a2', 'near', 'water', 'flower', 'heart']) { palT[k] = hex(set[k]); if (first) pal[k] = [...palT[k]]; }
     palT.aur = [set.aur]; if (first) pal.aur = [set.aur];
@@ -396,50 +449,49 @@ void main(){
     l.x = l.x0 + ((l.guest ? l.tx : skyX(l)) - l.x0) * e + swing * 13 * (1 - t); l.y = l.y0 + (l.ty * H - l.y0) * e; l.h = l.h0 + (5 - l.h0) * Math.pow(e, .72); l.tilt = Math.cos(t * 9 + l.seed) * .09 * (1 - t); l.up = Math.max(.001, Math.min(1, e * 2.4));
     if (t < 1) { energy = 1; if (t < .7 && Math.random() < dt * 16) { const q = nextF; nextF = (nextF + 1) % FLY; const sx = l.x + (Math.random() - .5) * l.h * .4, sy = l.y; flights[q] = { sx, sy, bx: sx + (Math.random() - .5) * 26, by: sy + 12, ex: sx + (Math.random() - .5) * 46, ey: sy + 46 + Math.random() * 60, t: 0, d: 1.5 + Math.random(), c: [1, .66, .28], s: 1.6 + Math.random() * 2, land() {} }; } }
   }
-  /* ---- the cove of the break and the bay of your progress: details beside the words, never behind them. In a narrow window there is only room on the far shore ---- */
-  const place = { break: { props: [], lamps: [], a: 0 }, progress: { props: [], lamps: [], a: 0 } }, reachedA = { a: 0 }, WIDE = 1000, BUGS = 30, bugs = F(BUGS * 7), bugC = hex('#ffe39a'); let goals = [];
+  /* ---- what lies beside the words of each page, never behind them. In a narrow window there is only room on the far shore ---- */
+  const WIDE = 1000, BUGS = 30, bugs = F(BUGS * 7), bugC = hex('#ffe39a'), reachedA = { a: 0 }; let goals = [];
   const LAYOUT = { // sideways from the words (0) to the edge of the window (1), down from the far shore (0) to the lower edge (1), size. For lilies also: size of the lotus, how far it opens, where the pad is slit
-    break: { lily: [[-.50, .84, 82, .92, 1, .42], [-.05, .50, 38, 0, 0, 4.1], [-.84, .52, 50, .84, .62, 2.75], [-.20, .67, 46, 0, 0, 5.4], [.36, .88, 74, .90, .80, 2.60], [.05, .60, 38, .74, .16, .55], [.84, .70, 56, 0, 0, 3.7], [.60, .55, 34, 0, 0, 5.9]], boat: [[.56, .13, 92]], reed: [[-.95, 300, 1], [.96, 250, .9]], shore: [[-.94, 9], [-.72, 12], [-.30, 8], [.02, 10], [.94, 11]] },
-    progress: { lily: [[-.24, .90, 58, .88, .92, 2.70], [.14, .91, 48, .86, .30, .50], [.38, .80, 40, 0, 0, 5.2]], boat: [], reed: [[.95, 270, 1]], shore: [[-.76, 9], [-.20, 11], [.08, 8], [.52, 12], [.97, 9]], water: [[-.86, .54, 62], [-.44, .25, 40], [-.95, .13, 27], [-.08, .13, 22], [.12, .19, 28], [.60, .38, 48], [.92, .11, 24]] },
+    today: { lily: [[-.62, .93, 72, .90, .85, 2.60], [-.22, .84, 44, 0, 0, 4.4], [-.95, .74, 48, 0, 0, 5.3], [.70, .92, 66, .84, .35, .60], [.34, .84, 40, 0, 0, 2.2]], boat: [], reed: [[.97, 280, 1]], river: [[-.86, 0, 11], [-.50, 0, 8], [-.16, 0, 10], [.24, 0, 9], [.56, 0, 12], [.90, 0, 8], [-.34, .34, 34], [.30, .52, 42]] },
+    coach: { lily: [[.60, .90, 70, .92, .95, .45], [.16, .80, 42, 0, 0, 2.9], [.92, .72, 48, .80, .20, 3.5], [-.80, .93, 52, 0, 0, 1.9]], boat: [], reed: [[-.93, 290, 1]], river: [[-.90, 0, 9], [-.40, 0, 11], [.10, 0, 8], [.44, 0, 10], [.88, 0, 12], [-.10, .24, 30], [-.52, .52, 48], [.34, .36, 34]] },
+    break: { lily: [[-.50, .84, 82, .92, 1, .42], [-.05, .50, 38, 0, 0, 4.1], [-.84, .52, 50, .84, .62, 2.75], [-.20, .67, 46, 0, 0, 5.4], [.36, .88, 74, .90, .80, 2.60], [.05, .60, 38, .74, .16, .55], [.84, .70, 56, 0, 0, 3.7], [.60, .55, 34, 0, 0, 5.9]], boat: [[.28, .13, 92]], reed: [[-.95, 300, 1], [.96, 250, .9]], river: [[-.94, 0, 9], [-.72, 0, 12], [-.30, 0, 8], [.02, 0, 10], [.94, 0, 11]] },
+    progress: { lily: [[-.24, .90, 58, .88, .92, 2.70], [.14, .91, 48, .86, .30, .50], [.38, .80, 40, 0, 0, 5.2]], boat: [], reed: [[.95, 270, 1]], river: [[-.76, 0, 9], [-.20, 0, 11], [.08, 0, 8], [.52, 0, 12], [.97, 0, 9], [-.86, .54, 62], [-.44, .25, 40], [-.95, .13, 27], [-.08, .13, 22], [.12, .19, 28], [.60, .38, 48], [.92, .11, 24]] },
   };
+  const place = {}; for (const v in LAYOUT) place[v] = { props: [], a: 0 };
   function furnish() {
-    const wide = W >= WIDE, side = W / 2 - 330, z = Math.min(1.35, Math.max(.8, H / 860)) * Math.min(1, .50 + side / 700), X_ = (f, from = 330) => W / 2 + Math.sign(f || 1) * (wide ? from + Math.abs(f) * (W / 2 - from - 24) : (.30 + .66 * Math.abs(f)) * W / 2), Y_ = d => horY + 6 + d * (H - horY - 60);
+    const wide = W >= WIDE, side = W / 2 - 330, z = Math.min(1.35, Math.max(.8, H / 860)) * Math.min(1, .50 + side / 700), X_ = (f, from) => W / 2 + Math.sign(f || 1) * (wide ? from + Math.abs(f) * (W / 2 - from - 24) : (.30 + .66 * Math.abs(f)) * W / 2), Y_ = d => d ? horY + 6 + d * (H - horY - 60) : horY + 3;
     for (const v in place) {
-      const o = LAYOUT[v], P = place[v], lamp = (x, y, h, more) => ({ deco: true, on: true, lit: 1, hot: 0, up: 0, rt: 0, seed: (x * 1.7 + y) % 6.28, px: x, base: y, ph: h, x, y, h, ...more }); P.props = []; const from = v === 'progress' ? Math.max(330, stageW / 2 + 40) : 330; P.lamps = o.shore.map(([f, h]) => lamp(X_(f, from), horY + 3, h * z)); // clear of the columns and their days
+      const o = LAYOUT[v], P = place[v] = { props: [], a: place[v].a }, from = v === 'coach' ? 384 : 330, clear = v === 'progress' ? Math.max(330, stageW / 2 + 40) : from; // the lanterns stay clear of the columns and their days
+      for (const [f, d, h] of o.river) if (wide || !d) P.props.push({ kind: 'river', x: X_(f, clear), y: Y_(d), s: h * z, seed: (f * 7 + d * 3 + 9) % 6.28 });
       if (!wide) continue;
-      for (const [f, d, s, l, open, seed] of o.lily) P.props.push({ kind: 'lily', x: X_(f), y: Y_(d), s: s * z, l, open, seed });
-      for (const [f, d, s] of o.boat) { const b = { kind: 'boat', x: X_(f), y: Y_(d), s: s * z, l: 0, seed: 1.7 }; P.props.push(b); P.lamps.push(lamp(b.x, b.y, s * z * .30, { boat: b, up: .02 })); }
-      for (const [f, s, l] of o.reed) P.props.push({ kind: 'reed', x: X_(f), y: H + 14, s: s * z, l, seed: f + 4 });
-      for (const [f, d, h] of o.water || []) P.lamps.push(lamp(X_(f, from), Y_(d), h * z));
+      for (const [f, d, s, l, open, seed] of o.lily) P.props.push({ kind: 'lily', x: X_(f, from), y: Y_(d), s: s * z, l, open, seed });
+      for (const [f, d, s] of o.boat) { const b = { kind: 'boat', x: X_(f, from), y: Y_(d), s: s * z, seed: 1.7 }; P.props.push(b, { kind: 'globe', boat: b, x: b.x, y: b.y + .1, s: s * z * .32, seed: 2 }); }
+      for (const [f, s, l] of o.reed) P.props.push({ kind: 'reed', x: X_(f, from), y: H + 14, s: s * z, l, seed: f + 4 });
       P.props.sort((a, b) => a.y - b.y);
     }
   }
-  // the lanterns of a page: those on the water, and those in the air over the days on which you reached your goal
-  function decoLamps() {
-    const sw = still ? 0 : 1, all = [];
-    for (const v in place) if (place[v].a > .01) for (const l of place[v].lamps) { all.push(l); l.dim = place[v].a; const b = l.boat, t = b ? Math.sin(T * .55 + b.seed) * .022 : 0; l.x = b ? b.x + (-.56 + t * .7) * b.s : l.px + Math.sin(T * .13 + l.seed) * Math.min(9, l.ph * .3) * sw; l.y = b ? b.y - (.56 + t * .56) * b.s : l.base - l.ph * .10 - (Math.sin(T * .9 + l.seed * 2) + 1) * Math.min(2, l.ph * .05) * sw; l.tilt = Math.sin(T * .6 + l.seed) * .05 * sw; }
-    if (reachedA.a > .01) goals.forEach((g, d) => { if (g) { const h = Math.min(30, stageW / 14 * .62), y = barTop(bars[d]) - 12 - (Math.sin(T * .8 + d) + 1) * 3 * sw; all.push({ deco: true, dim: reachedA.a, on: true, lit: 1, hot: .15, up: .95, rt: 0, seed: d * 1.3, x: stageX - stageW / 2 + stageW * (d + .5) / 14, y, base: horY, h, tilt: Math.sin(T * .7 + d) * .06 * sw }); } });
-    return all;
-  }
   const tight = () => W < 1380 && (roomL || roomR);
   const barTop = v => horY - Math.max(.02, v) * (horY - 96) * .86;
+  const REACH = { lily: q => [1.45, q.l ? q.l * 1.32 : .45, q.l ? 1.05 : .5], boat: () => [1.15, 1.1, 1.3], reed: () => [.62, 1.12, .1], river: () => [1.5, 1.9, 2.4], globe: () => [1.5, 1.95, 1] }; // how far each one is drawn: to the sides, up, down
+  function drawProp(q, dim, breath = 1) {
+    const g = propP[q.kind], u = g.u, sw = still ? 0 : 1; let x = q.x, y = q.y, open = (q.open || 0) * breath;
+    if (q.kind === 'river') { x += Math.sin(T * .13 + q.seed) * Math.min(9, q.s * .3) * sw; y += Math.sin(T * .9 + q.seed * 2) * Math.min(1.6, q.s * .04) * sw; }
+    else if (q.boat) { const t = Math.sin(T * .55 + q.boat.seed) * .022; x += (-.56 + t * .7) * q.boat.s; y -= (.54 + t * .56) * q.boat.s; open = Math.sin(T * .6 + q.seed) * .06 * sw; }
+    else if (q.kind === 'globe') { y -= (Math.sin(T * .8 + q.seed) + 1) * 3 * sw; open = Math.sin(T * .7 + q.seed) * .07 * sw; }
+    else if (q.kind !== 'reed') y += Math.sin(T * .8 + q.seed * 3) * 1.2 * sw;
+    const [l, t, b] = REACH[q.kind](q), x0 = x - l * q.s, y1 = y + b * q.s;
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); tri(g); gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, Math.floor(x0 * D)), Math.max(0, Math.floor((H - y1) * D)), Math.ceil(l * 2 * q.s * D), Math.ceil((t + b) * q.s * D));
+    gl.uniform2f(u.R, W, H); for (const [n, val] of [['D', D], ['T', T], ['X', x], ['Y', y], ['S', q.s], ['SEED', q.seed], ['DIM', dim], ['O', open], ['L', q.l || 0]]) if (u[n]) gl.uniform1f(u[n], val);
+    for (const [n, k] of [['LOW', 'low'], ['MID', 'mid'], ['NEAR', 'near'], ['A1', 'a1'], ['TIP', 'flower'], ['HEART', 'heart']]) if (u[n]) gl.uniform3fv(u[n], pal[k]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+  }
   function drawProps(front) { // reeds stand in front of the lanterns, everything else lies behind them
-    for (const v in place) {
-      const P = place[v]; if (P.a < .01) continue;
-      for (const q of P.props) {
-        if ((q.kind === 'reed') !== front) continue; const g = propP[q.kind], u = g.u, bob = still || q.kind === 'reed' ? 0 : Math.sin(T * .8 + q.seed * 3) * 1.2;
-        const [l, r, t, b] = q.kind === 'lily' ? [1.45, 1.45, q.l ? q.l * 1.32 : .45, q.l ? 1.05 : .5] : q.kind === 'boat' ? [1.15, 1.15, 1.1, .95] : [.62, .62, 1.12, .1], x0 = q.x - l * q.s, y1 = q.y + b * q.s;
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); tri(g); gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, Math.floor(x0 * D)), Math.max(0, Math.floor((H - y1) * D)), Math.ceil((l + r) * q.s * D), Math.ceil((t + b) * q.s * D));
-        const open = (q.open || 0) * (v === 'break' ? .35 + .65 * st.breathNow : 1);
-        gl.uniform2f(u.R, W, H); for (const [n, val] of [['D', D], ['T', T], ['X', q.x], ['Y', q.y + bob], ['S', q.s], ['SEED', q.seed], ['DIM', P.a], ['O', open], ['L', q.l]]) if (u[n]) gl.uniform1f(u[n], val);
-        for (const [n, k] of [['LOW', 'low'], ['MID', 'mid'], ['NEAR', 'near'], ['A1', 'a1'], ['TIP', 'flower'], ['HEART', 'heart']]) if (u[n]) gl.uniform3fv(u[n], pal[k]);
-        gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
-      }
-    }
+    for (const v in place) if (place[v].a > .01) for (const q of place[v].props) if ((q.kind === 'reed') === front) drawProp(q, place[v].a, v === 'break' ? .35 + .65 * st.breathNow : 1);
+    if (!front && reachedA.a > .01) goals.forEach((g, d) => { if (g) { const s = Math.min(30, stageW / 14 * .62); drawProp({ kind: 'globe', x: stageX - stageW / 2 + stageW * (d + .5) / 14, y: barTop(bars[d]) - 12, s, seed: d * 1.3 }, reachedA.a); } });
   }
   // fireflies wander over the banks on both sides
   function drawBugs() {
-    const a = Math.max(place.break.a, place.progress.a); if (a < .01 || W < WIDE) return;
+    const a = Math.max(...Object.values(place).map(p => p.a)); if (a < .01 || W < WIDE) return;
     for (let i = 0; i < BUGS; i++) {
       const s = i % 2 ? 1 : -1, f = (i * .618) % 1, g = (i * .381) % 1, side = W / 2 - 340, x = W / 2 + s * (340 + f * side) + Math.sin(T * (.16 + .1 * g) + i * 2.3) * 46 + Math.sin(T * .53 + i) * 14, y = horY - 70 + g * (H - horY + 10) + Math.sin(T * (.21 + .1 * f) + i * 1.7) * 34;
       bugs.set([x, y, 5 + 5 * f, a * .85 * Math.pow(.5 + .5 * Math.sin(T * (.7 + .6 * g) + i * 4.1), 2.4), bugC[0], bugC[1], bugC[2]], i * 7);
@@ -457,14 +509,13 @@ void main(){
   }
   function drawVeil() { gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); tri(veilP); gl.uniform1f(veilP.u.H, H); gl.uniform1f(veilP.u.HORY, horY); gl.uniform3fv(veilP.u.WAT, pal.water); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   function drawLamps() {
-    const deco = decoLamps();
-    if (!lamps.length && !deco.length) return;
+    if (!lamps.length) return;
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); tri(lampP); gl.enable(gl.SCISSOR_TEST); const u = lampP.u;
     gl.uniform2f(u.R, W, H); gl.uniform1f(u.D, D); gl.uniform1f(u.T, T); gl.uniform1f(u.WAVE, mixNow.wave); gl.uniform3fv(u.A1, pal.a1);
-    for (const l of [...lamps, ...deco].sort((a, b) => a.base - b.base)) {
-      if (!l.on || (l.dim === undefined && lampDim < .01 && l.rt < 1)) continue; const far = l.rt >= 1, hw = Math.max(l.h * 2, 32), x0 = l.x - hw, y0 = l.y - Math.max(l.h * 2.4, 32), y1 = l.up > .9 ? l.y + Math.max(l.h * 1.6, 32) : l.base + l.h * 3.1;
+    for (const l of [...lamps].sort((a, b) => a.base - b.base)) {
+      if (!l.on || (lampDim < .01 && l.rt < 1)) continue; const far = l.rt >= 1, hw = Math.max(l.h * 2, 32), x0 = l.x - hw, y0 = l.y - Math.max(l.h * 2.4, 32), y1 = l.up > .9 ? l.y + Math.max(l.h * 1.6, 32) : l.base + l.h * 3.1;
       gl.scissor(Math.max(0, Math.floor(x0 * D)), Math.max(0, Math.floor((H - y1) * D)), Math.ceil(hw * 2 * D), Math.ceil((y1 - y0) * D));
-      for (const [n, v] of [['X', l.x], ['Y', l.y], ['Y0', l.base], ['S', l.h], ['LIT', l.lit * (far && !still ? .86 + .14 * Math.sin(T * 1.4 + l.seed) : 1)], ['HOT', l.hot + (st.view === 'break' && !l.deco ? .45 : 0) + (l.up ? .5 * l.up : 0)], ['UP', Math.min(1, l.up)], ['SEED', l.seed], ['TILT', l.tilt || 0], ['STAR', Math.max(0, Math.min(1, (l.rt - .84) / .15))], ['DIM', l.dim !== undefined ? l.dim : l.guest ? Math.max(0, l.fade) : far ? 1 : lampDim]]) gl.uniform1f(u[n], v);
+      for (const [n, v] of [['X', l.x], ['Y', l.y], ['Y0', l.base], ['S', l.h], ['LIT', l.lit * (far && !still ? .86 + .14 * Math.sin(T * 1.4 + l.seed) : 1)], ['HOT', l.hot + (st.view === 'break' ? .45 : 0) + (l.up ? .5 * l.up : 0)], ['UP', Math.min(1, l.up)], ['SEED', l.seed], ['TILT', l.tilt || 0], ['STAR', Math.max(0, Math.min(1, (l.rt - .84) / .15))], ['DIM', l.guest ? Math.max(0, l.fade) : far ? 1 : lampDim]]) gl.uniform1f(u[n], v);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
     gl.disable(gl.SCISSOR_TEST);
@@ -567,7 +618,8 @@ void main(){
     for (let f = 0; f < FL; f++) bloom[f] += ((f < st.flowers || fx.allBloom ? 1 : 0) - bloom[f]) * (still ? 1 : k(2.6)); flowA += ((st.view === 'today' ? 1 : 0) - flowA) * (still ? 1 : k(st.view === 'today' ? 1.6 : 7));
     if (performance.now() - mAt > 700) mPush += (0 - mPush) * k(2.5); // a mouse at rest leaves the tree alone
     moveShow(dt); const sc = scale(), cx = W / 2, v = st.view, lk = k(2.2), ak = k(3.4), half = stageW / 2, top = horY - 96, bs = .60 + .40 * st.breathNow, op = .60 + .40 * st.breathNow, lh = Math.min(top * .86, W < 1000 ? (W - 40) * .54 : W * .3);
-    const dn = Math.min(1, .30 + .70 * sc / 400), sn = Math.min(1, .55 + .45 * sc / 400); let moved = 0;
+    const dn = Math.min(1, .30 + .70 * sc / 400), sn = Math.min(1, .55 + .45 * sc / 400); let moved = 0; flowT += dt * (1 + 6 * st.talkNow);
+    const small = W < 1000, starR = small ? Math.max(30, (horY * .6 - 60) * .40) : Math.min(horY * .32, W * .2), starY = small ? 58 + (horY * .6 - 60) / 2 : horY * .55, sway = Math.cos(.40 * Math.sin(T * .22)), CTo = v === 'coach' ? CS : CT;
     for (let i = 0; i < N; i++) {
       let tx, ty, al = glow[i], sz = size[i], hold = spring[i];
       const kd = kind[i], ph = phase[i];
@@ -587,19 +639,22 @@ void main(){
       } else if (v === 'progress') {
         const d = plD[i], hgt = Math.max(.02, bars[d]) * top * .86, wd = stageW / 14 * .30;
         tx = stageX - half + stageW * (d + .5) / 14 + plX[i] * wd + Math.sin(T * .8 + ph + plU[i] * 4) * 1.6 * plU[i]; ty = horY - plU[i] * hgt; al = (.20 + .75 * plU[i]) * (d === 13 ? 1.2 : .52); if (kd === 2) al = d === 13 ? .06 : .028; al *= Math.min(1, .14 + bars[d] * 7); /* a day without focus is only a faint spot */ if (kd !== 2) sz = Math.min(sz, 5.2);
-      } else { // coach: a ribbon that ripples when it thinks
-        const u = (mixc[i] - .5) * 2, strand = i % 7, env = Math.cos(u * 1.45), amp = (16 + 78 * st.talkNow) * env;
-        tx = cx + u * W * .56; ty = horY - horY * (W < 1000 ? .52 : .62) - amp * (Math.sin(u * 4.2 + T * (1 + 2.2 * st.talkNow) + strand * .42) * .7 + Math.sin(u * 9 - T * 1.7 + strand) * .28 * (.3 + st.talkNow)) + (strand - 3) * 5.5 * env + Math.sin(ph) * 3; al = (kd === 2 ? .035 : .62) * (.35 + .65 * env); if (kd !== 2) sz = Math.min(sz, 4.8);
+      } else { // coach: a guiding star, like the rose of a compass. While it thinks its ring turns faster and light streams out of it
+        const part = starP[i], u = starU[i], f = starF[i];
+        if (part === 0) { const q = u * u * starR * .5; tx = cx + Math.cos(f) * q; ty = starY + Math.sin(f) * q; al = .035 + .02 * st.talkNow; sz = starR * .55; } // the glow round its heart
+        else if (part === 1) { const a = f + flowT * .10, q = starR; tx = cx + Math.cos(a) * q * u * sway; ty = starY + Math.sin(a) * q * u; al = u > .9 ? .62 : .40; sz = 2.8; } // two thin rings
+        else if (part === 2) { const q = (u + T * (.05 + .16 * st.talkNow)) % 1; tx = cx + Math.cos(f) * q * starR * 1.7; ty = starY + Math.sin(f) * q * starR * 1.5; al = (.35 + .6 * st.talkNow) * Math.sin(q * 3.1416) * (1 - q * .5); sz = 2.6; } // light on its way out
+        else { const L = starL[i] * (1 + .03 * Math.sin(T * .9 + f * 2)), w = starW[i], sn2 = Math.sin(f), cs2 = Math.cos(f); tx = cx + (sn2 * u * L + cs2 * w) * starR * sway; ty = starY + (-cs2 * u * L + sn2 * w) * starR; al = starA[i] * (.86 + .14 * Math.sin(T * 1.3 + ph)); sz = 3.1; }
       }
       al *= dn; sz *= sn;
       if (still) { X[i] = tx; Y[i] = ty; A[i] = al; S[i] = sz; } else {
-        const dx = tx - X[i], dy = ty - Y[i], c = 1.72 * Math.sqrt(hold), far = Math.abs(dx) + Math.abs(dy);
+        const dx = tx - X[i], dy = ty - Y[i], far = Math.abs(dx) + Math.abs(dy); if (v === 'coach' && far < 40) hold = 60; /* fine lines stay sharp */ const c = 1.72 * Math.sqrt(hold);
         const curl = far > 60 ? Math.sin(ph + T * 2 + Y[i] * .012) * Math.min(260, far) * .9 : 0;
         VX[i] += (dx * hold - VX[i] * c - dy / (far + 1) * curl) * dt; VY[i] += (dy * hold - VY[i] * c + dx / (far + 1) * curl) * dt;
         const rx = X[i] - mx, ry = Y[i] - my, r2 = rx * rx + ry * ry; if (r2 < 5200 && kd !== 2 && mPush > .02) { const f = mPush * (1 - r2 / 5200) * 1500 * dt / (Math.sqrt(r2) + 6); VX[i] += rx * f; VY[i] += ry * f; }
         X[i] += VX[i] * dt; Y[i] += VY[i] * dt; A[i] += (al - A[i]) * ak; S[i] += (sz - S[i]) * ak; if (far > 90) moved++;
       }
-      const o = i * 7, q = i * 3; for (let j = 0; j < 3; j++) C[q + j] += (CT[q + j] - C[q + j]) * lk;
+      const o = i * 7, q = i * 3; for (let j = 0; j < 3; j++) C[q + j] += (CTo[q + j] - C[q + j]) * lk;
       out[o] = X[i]; out[o + 1] = Y[i]; out[o + 2] = S[i]; out[o + 3] = A[i] * st.dim; out[o + 4] = C[q]; out[o + 5] = C[q + 1]; out[o + 6] = C[q + 2];
     }
     for (let i = 0; i < FLY; i++) {
@@ -609,7 +664,7 @@ void main(){
       out[o + 2] = f.s * (1.3 - .5 * e); out[o + 3] = Math.min(1, f.t * 8) * 1.05; out[o + 4] = f.c[0]; out[o + 5] = f.c[1]; out[o + 6] = f.c[2];
     }
     lampDim += ((v === 'today' || v === 'break' ? 1 - .22 * st.warmNow : 0) - lampDim) * (still ? 1 : k(3)); for (const l of [...lamps]) lampMove(l, dt);
-    for (const [P, to] of [[place.break, v === 'break' && !tight()], [place.progress, v === 'progress' && !tight()], [reachedA, v === 'progress']]) { P.a += (to - P.a) * (still ? 1 : k(to ? 1.5 : 6)); if (P.a > .02 && P.a < .98) energy = 1; } // beside moved words there is no room for them
+    for (const [P, to] of [...Object.keys(place).map(n => [place[n], n === v && !tight() ? 1 - .25 * st.warmNow : 0]), [reachedA, v === 'progress' ? 1 : 0]]) { P.a += (to - P.a) * (still ? 1 : k(to ? 1.5 : 6)); if (Math.abs(to - P.a) > .02) energy = 1; } // beside moved words there is no room for them
     moveSparks(dt);
     energy += ((moved > 40 ? 1 : 0) - energy) * k(2);
   }
@@ -623,7 +678,7 @@ void main(){
   function draw() {
     if (frame % 2 === 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, Math.round(W * bgK), Math.round(H * bgK)); gl.disable(gl.BLEND); tri(skyP); const u = skyP.u;
-      gl.uniform2f(u.R, W, H); gl.uniform1f(u.T, T); gl.uniform1f(u.HOR, HOR); gl.uniform1f(u.AUR, pal.aur[0] * (1 + fx.aur)); gl.uniform2f(u.FP, (fx.fx / W - .5) * W / H, (horY - fx.fy) / horY); gl.uniform3f(u.FC, fx.fc[0] * fx.fi, fx.fc[1] * fx.fi, fx.fc[2] * fx.fi); gl.uniform1f(u.RAIN, mixNow.rain); gl.uniform1f(u.WAVE, mixNow.wave); gl.uniform1f(u.MIST, mixNow.mist); gl.uniform1f(u.WIND, mixNow.wind); gl.uniform1f(u.WARM, st.warmNow); gl.uniform1f(u.HALO, (st.view === 'today' ? .35 + .5 * st.grown + .35 * st.warmNow + fx.pulse : st.view === 'break' ? .3 + .6 * st.breathNow : .3));
+      gl.uniform2f(u.R, W, H); gl.uniform1f(u.T, T); gl.uniform1f(u.HOR, HOR); gl.uniform1f(u.AUR, pal.aur[0] * (1 + fx.aur)); gl.uniform2f(u.FP, (fx.fx / W - .5) * W / H, (horY - fx.fy) / horY); gl.uniform3f(u.FC, fx.fc[0] * fx.fi, fx.fc[1] * fx.fi, fx.fc[2] * fx.fi); gl.uniform1f(u.RAIN, mixNow.rain); gl.uniform1f(u.WAVE, mixNow.wave); gl.uniform1f(u.MIST, mixNow.mist); gl.uniform1f(u.WIND, mixNow.wind); gl.uniform1f(u.WARM, st.warmNow); gl.uniform1f(u.HALO, (st.view === 'today' ? .35 + .5 * st.grown + .35 * st.warmNow + fx.pulse : st.view === 'break' ? .3 + .6 * st.breathNow : st.view === 'coach' ? .3 + .35 * st.talkNow : .3));
       for (const [n, k] of [['TOP', 'top'], ['MID', 'mid'], ['LOW', 'low'], ['A1', 'a1'], ['A2', 'a2'], ['NEAR', 'near'], ['WAT', 'water']]) gl.uniform3fv(u[n], pal[k]);
       gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }

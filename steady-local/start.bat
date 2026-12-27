@@ -1,8 +1,11 @@
 @echo off
-title Steady (keep this window open)
+title Steady
 cd /d "%~dp0"
-if not exist node_modules\@mediapipe\tasks-vision (
-  echo First run: setting up...
-  call setup.bat
+rem set by some editors for their own terminal. It would keep the window from opening
+set "ELECTRON_RUN_AS_NODE="
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\setup.ps1"
+if errorlevel 1 (
+  pause
+  exit /b 1
 )
-node server.mjs
+if not defined STEADY_NO_OPEN start "" "runtime\Steady.exe"
