@@ -15,10 +15,10 @@ const LIKES = { // words in "Break interests" (Settings) that point to a topic
 const any = l => l[Math.floor(Math.random() * l.length)];
 
 /* Four videos that fit into the break, two of them new if there are any you haven't been offered. gone: those that no longer play. had: the ones already
-   offered (longest ago first). None comes back before you had all the others. Without a topic, half of them follow your interests and no two are of the
-   same kind */
+   offered (longest ago first). None comes back before you had all the others. Without a topic, half of them follow your interests, no two are of the
+   same kind, and none is music: one song easily turns into five. Music comes when you pick it or search for it */
 export function suggest({ topic, min, interests, had, gone, news }) {
-  const fits = v => !gone.includes(v.id) && (!topic || v.topic === topic) && v.secs <= min * 60 + 45, all = ALL.filter(fits), own = all.filter(v => !had.includes(v.id)), recent = news.filter(v => fits(v) && !had.includes(v.id)), likes = Object.keys(LIKES).filter(t => LIKES[t].test(interests)), picks = [];
+  const fits = v => !gone.includes(v.id) && (topic ? v.topic === topic : v.topic !== 'music') && v.secs <= min * 60 + 45, all = ALL.filter(fits), own = all.filter(v => !had.includes(v.id)), recent = news.filter(v => fits(v) && !had.includes(v.id)), likes = Object.keys(LIKES).filter(t => LIKES[t].test(interests)), picks = [];
   while (picks.length < 4) {
     const used = new Set(picks.map(v => v.topic)), rules = [v => !used.has(v.topic) && (picks.length > 1 || !likes.length || likes.includes(v.topic)), v => !used.has(v.topic), () => true]; let l = [];
     for (const lists of [picks.length % 2 ? [own, recent] : [recent, own], [all]]) for (const rule of topic ? [() => true] : rules) for (const from of lists) if (!l.length) l = from.filter(v => !picks.some(p => p.id === v.id) && rule(v));
@@ -32,9 +32,8 @@ export function suggest({ topic, min, interests, had, gone, news }) {
 const FILLER = new Set('a an the of on in to for and or about with me some any video videos'.split(' ')), single = w => w.length > 3 && !w.endsWith('ss') ? w.replace(/ies$/, 'y').replace(/s$/, '') : w; // "black holes" also finds a black hole
 export function find(q, news) {
   const said = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), telling = said.filter(w => !FILLER.has(w)), words = telling.length ? telling : said;
-  return words.length ? [...news, ...ALL].filter(v => { const all = `${v.title} ${v.by} ${TOPICS[v.topic]}`.toLowerCase(); return words.every(w => SONGS.test(w) ? all.split(/[^\p{L}\p{N}]+/u).includes(w) : all.includes(w) || all.includes(single(w))); }) : [];
+  return words.length ? [...news, ...ALL].filter(v => { const all = `${v.title} ${v.by} ${TOPICS[v.topic]}${v.topic === 'music' ? ' songs' : ''}`.toLowerCase(); return words.every(w => all.includes(w) || all.includes(single(w))); }) : [];
 }
-export const SONGS = /\b(songs?|music|lyrics?|lyrical|remix|karaoke|albums?|playlist)\b/i;
 // The results that fit into the break. When there are fewer than four, longer ones follow, up to 40 minutes
 export function fitting(list, min, gone) {
   const l = list.filter(v => !gone.includes(v.id)), fits = l.filter(v => v.secs <= min * 60 + 45); return fits.length < 4 ? [...fits, ...l.filter(v => !fits.includes(v) && v.secs <= 2400)] : fits;

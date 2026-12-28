@@ -1,6 +1,6 @@
 // Videos for a break, chosen by hand: no news, no drama, nothing longer than 20 minutes. Each one was tried out in Steady's own
 // player on 28 December 2026. YouTube's id of the video, its length in seconds, a short title, and who made it.
-export const TOPICS = { tech: 'Tech and AI', mind: 'Mind and habits', world: 'Curious things', nature: 'Nature', move: 'Stretch and breathe', fun: 'Films and crafts' };
+export const TOPICS = { tech: 'Tech and AI', mind: 'Mind and habits', world: 'Curious things', nature: 'Nature', music: 'Music', move: 'Stretch and breathe', fun: 'Films and crafts' };
 export const VIDEOS = {
   tech: [
     ['LPZh9BOjkQs', 477, 'Large language models explained briefly', '3Blue1Brown'],
@@ -139,6 +139,31 @@ export const VIDEOS = {
     ['B-nEYsyRlYo', 264, 'His message will make you want to save the world', 'National Geographic'],
     ['DqewBvd-bAA', 598, 'A forest morning with birdsong', 'johnnielawson'],
     ['DGbwtVtthu8', 315, 'Five minutes under water', 'Time Well Spent'],
+  ],
+  music: [ // only for those who ask for it: watch.js leaves these out of the usual four
+    ['-Bxpm0EmOMU', 327, 'Debussy: Clair de lune, Menahem Pressler', 'DW Classical Music'],
+    ['Hu7hscHkfPw', 354, 'Beethoven: Moonlight Sonata with orchestra', 'Georgii Cherkin'],
+    ['Ptk_1Dc2iPY', 302, 'Pachelbel\'s Canon, cello and piano', 'Brooklyn Duo'],
+    ['xk3BvNLeNgw', 367, 'Hang Massive: Once Again', 'Hang Massive'],
+    ['9ng7SSG3TEE', 566, 'Hang Massive: Warmth of the Sun\'s Rays', 'Hang Massive'],
+    ['Bgnpv2zCaLM', 465, 'Nadayana: handpan improvisation', 'Nadayana'],
+    ['6oremFnbgO0', 311, 'Sam Maher: handpan in New York', 'BUSKRS'],
+    ['hzSwPXiPJuE', 375, 'Yatao: Phoenix, handpan and didgeridoo', 'Malte Marten Music'],
+    ['u1If4uGyBD4', 1137, 'Malte Marten: Mountain Meditation', 'Malte Marten'],
+    ['33YcYLumEDk', 240, 'Sungha Jung: My Heart Will Go On', 'Sungha Jung'],
+    ['mNHGLaxKlkE', 344, 'Raga Yaman, sitar and flute', 'Bipul Kumar'],
+    ['WxDJsMQCSzQ', 890, 'Raga Hamsadhwani, sitar, flute and violin', 'Geethanjali'],
+    ['JauApgcSzEM', 617, 'Hariprasad Chaurasia: a morning raga', 'Prasar Bharati Archives'],
+    ['ATpdRfzNHHs', 320, 'Madhyamavathi, flute', 'Sounds of Isha'],
+    ['bIFCrhptbxk', 984, 'Pravin Godkhindi: Raag Yaman', 'darbarfestival'],
+    ['Qm9JYYmG5IM', 620, 'Yatao: Ray of Hope, live handpan', 'Malte Marten Music'],
+    ['tJXmwHblTMY', 496, 'Nadayana: With You, handpan and gong', 'Nadayana'],
+    ['hEfSr0sX8p0', 479, 'Heidi Albert: Joy, handpan', 'Heidi Albert'],
+    ['nvmOoSFhhJ4', 509, 'Hang Massive: The Secret Kissing of the Sun and Moon', 'Hang Massive'],
+    ['_Ge7Mp73whQ', 350, 'Sungha Jung: Canon, 2025', 'Sungha Jung'],
+    ['n6GEcdh5whk', 329, 'A professional sits down at a public piano', 'Henri Herbert'],
+    ['gSOocWITTT4', 507, 'Indian classical flute', 'Desert Harmony Music'],
+    ['koRbYQyPU0U', 618, 'Ten minutes of meditation music', 'The Calm Mind Channel'],
   ],
   move: [
     ['nQFf38xeBww', 364, 'Take 5: a short yoga break', 'Yoga With Adriene'],

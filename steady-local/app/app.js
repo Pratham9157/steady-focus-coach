@@ -5,7 +5,7 @@ import {QUOTES,praise} from './words.js';
 import {SOUNDS,soundscape} from './sounds.js';
 import {gameSounds} from './taps.js';
 import {split,pen,reader} from './answer.js';
-import {TOPICS,suggest,play,find,fitting,SONGS} from './watch.js';
+import {TOPICS,suggest,play,find,fitting} from './watch.js';
 import {SHOW_NAMES,hitsOf,prepare,playMusic,stopMusic} from './cheer.js';
 {
 const $=id=>document.getElementById(id);
@@ -597,7 +597,7 @@ function offer(){
 }
 $('shelf').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true); // no internet: the card keeps its colours
 $('vNext').addEventListener('click',()=>{if(hits)hits.at+=4;offer()});for(const id of ['vTopic','vLen'])$(id).addEventListener('change',()=>{if(hits)hits.at=0;offer()});
-/* the search box. With a key it asks YouTube, without one it looks through Steady's own videos and the new ones. Music is never offered */
+/* the search box. With a key it asks YouTube, without one it looks through Steady's own videos and the new ones. */
 const OFF={key:['YouTube doesn’t accept your key any more.','Change the key'],off:['Your key is not switched on for YouTube Data API v3.','See the steps'],limit:['Your 100 searches for today are used up, so these are Steady’s own.'],net:['YouTube can’t be reached right now, so these are Steady’s own.']};
 const keyName=()=>status.tube?'Change YouTube API key':'Add YouTube API key';
 function found(text='',ask=status.tube?'':keyName()){$('btnKey').textContent=keyName();$('vSay').textContent=text;$('vSay').hidden=!text;$('vKey').textContent=ask;$('vKey').hidden=!ask;$('vTopic').hidden=!!hits}
@@ -606,8 +606,7 @@ async function look(){
   const mine=hits={list:[],at:0},own=find(q,news);found('Searching…');let r={error:'none'};
   if(status.tube)try{r=await(await fetch('/api/search',{method:'POST',body:JSON.stringify({q})})).json()}catch(e){r={error:'net'}}
   if(hits!==mine)return;hits.list=r.error?own:r.list;
-  if(r.music||r.error&&!own.length&&SONGS.test(q))found('Music can’t be played here because of copyright. Piano and guitar are under Sounds.','');
-  else if(r.error==='none')found(own.length?'From Steady’s own videos. A free key searches all of YouTube.':'Steady’s own videos have nothing on that. A free key searches all of YouTube.');
+  if(r.error==='none')found(own.length?'From Steady’s own videos. A free key searches all of YouTube.':'Steady’s own videos have nothing on that. A free key searches all of YouTube.');
   else if(r.error)found(...OFF[r.error]);
   else found(r.list.length?'':'Nothing found.');
   offer();

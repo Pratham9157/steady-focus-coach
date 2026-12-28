@@ -54,7 +54,7 @@ The bar at the bottom holds every menu. Click a button to open its panel and cli
 
 **Need a break that ends?** There are eight small games, a new puzzle for every break, stretches, riddles, and a breathing flower to follow.
 
-**Want to watch something?** Videos play inside Steady, so you don't end up on YouTube for an hour. It suggests short ones that fit your break, new uploads among them, or you can search for your own. When the video ends, nothing else starts.
+**Want to watch something?** Videos play inside Steady, so you don't end up on YouTube for an hour. It suggests short ones that fit your break, new uploads among them, or you can search for your own. In the mood for a song? Pick **Music**. When the video ends, nothing else starts.
 
 **Mornings slipping away?** Check in when you get up and when you go to bed, and watch the times settle.
 
@@ -85,7 +85,7 @@ The search box under **Break → Videos** looks through Steady's own videos righ
 2. Open [Credentials](https://console.cloud.google.com/apis/credentials), choose **Create credentials**, then **API key**.
 3. In Steady open **Break → Videos**, press **Add YouTube API key** and paste the key. The same button is in Settings.
 
-That gives you 100 searches a day. The key stays on your laptop. Treat it like a password. Steady doesn't play music videos, because of copyright. For music there are the piano and the guitar under Sounds.
+That gives you 100 searches a day. The key stays on your laptop. Treat it like a password. Songs are included, except those whose owners don't allow them outside YouTube.
 
 ## Privacy
 

@@ -8,7 +8,7 @@ import { CHANNELS } from './app/videos.js';
 
 const API = process.env.YOUTUBE_API_URL || 'https://www.googleapis.com/youtube/v3', FEED = process.env.YOUTUBE_FEED_URL || 'https://www.youtube.com/feeds/videos.xml', DAY = 864e5;
 const CALM = /#shorts|\b(trailer|teaser|showreels?|livestream|full episode|summit|sponsored|giveaway)\b/i;
-// Music belongs to somebody, so it isn't offered. YouTube files most of it under category 10, and the titles give away the rest
+// Music only comes when you ask for it, so it isn't among the new videos. YouTube files most of it under category 10, and the titles give away the rest
 const MUSIC = /\b(official (music |lyric(al)? )?(video|audio)|lyric(s|al)?( video)?|music video|(full|audio|video) songs?|songs? (full|audio|video)|karaoke|juke ?box|slowed|8d audio|full album|bhajan|dj remix)\b/i;
 const isMusic = v => v.cat === '10' || / - Topic$|VEVO$/.test(v.by) || MUSIC.test(v.title);
 const secsOf = d => { const [, a, h, m, s] = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(d || '') || []; return (+a || 0) * 86400 + (+h || 0) * 3600 + (+m || 0) * 60 + (+s || 0); };
@@ -58,8 +58,8 @@ export function tube(DATA, page) { // DATA: the data folder. page(): Steady's ow
     const k = await key(); if (!k) return { error: 'none' }; const id = q.trim().toLowerCase(); if (found.has(id)) return found.get(id);
     try {
       const j = await ask('search', { part: 'id', type: 'video', q, maxResults: 50, videoEmbeddable: 'true', videoSyndicated: 'true', safeSearch: 'moderate' }, k), ids = (j.items || []).map(x => x.id.videoId).filter(Boolean);
-      const d = ids.length ? await details(ids, k) : new Map(), all = ids.map(i => d.get(i)).filter(Boolean), top = all.slice(0, 10), music = top.length > 0 && top.filter(isMusic).length * 2 >= top.length;
-      const out = { music, list: music ? [] : all.filter(v => v.ok && v.secs >= 60 && !isMusic(v) && !/#shorts/i.test(v.title)).map(({ id, secs, title, by, at }) => ({ id, secs, title, by, at })) };
+      const d = ids.length ? await details(ids, k) : new Map(), all = ids.map(i => d.get(i)).filter(Boolean);
+      const out = { list: all.filter(v => v.ok && v.secs >= 60 && !/#shorts/i.test(v.title)).map(({ id, secs, title, by, at }) => ({ id, secs, title, by, at })) };
       if (found.size > 60) found.clear(); found.set(id, out); return out;
     } catch (e) { return { error: /^(key|off|limit)$/.test(e.message) ? e.message : 'net' }; }
   }

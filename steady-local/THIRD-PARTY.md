@@ -86,7 +86,7 @@ These are not in this repository. `scripts/setup.ps1` gets them from their maker
 
 ## Videos
 
-The videos on the Break page belong to the people named under each of them. They play in YouTube's own player. Steady holds only their titles, lengths and addresses. New videos come from the public lists of their channels, search results from the YouTube Data API with the key of the person who searches. Steady offers no music videos.
+The videos on the Break page belong to the people named under each of them. They play in YouTube's own player. Steady holds only their titles, lengths and addresses. New videos come from the public lists of their channels, search results from the YouTube Data API with the key of the person who searches. Search results are only those whose owners allow them in other apps.
 
 ## Lexend and Newsreader
 
