@@ -55,7 +55,7 @@ The bar at the bottom holds every menu. **Focus, Coach, Break** and **Progress**
 
 ## The lake, and what happens when you finish
 
-- **The tree** grows with your focus minutes and is full when you reach your daily goal. It also notices each finished task and habit.
+- **The tree** is always in full leaf. It notices each finished task and habit, and each new day.
 - **During a session** a quote stands on one side of the tree and some praise for what you did on the other. New ones come every 30 minutes, and no quote comes twice before you had them all. They are in `app/words.js`. Very low windows have no room for them, and narrow ones only for the quote.
 - **A finished session** plays victory music with a show on the lake. There are several, and each one comes once before any comes again. Only a session you complete starts one.
 - The victory music is made on your PC by the app itself. So are rain, crickets, bowls and soft noise. Everything else is a real recording: thunder, a stream, sea waves, wind in the leaves, birds on a park morning and a fire. Piano and guitar play recorded pieces by Satie, Bach, Debussy, Chopin, Beethoven and Tárrega, one after the other.

@@ -6,7 +6,7 @@ const hz = n => { const [, l, s, o] = /^([A-G])(#|b)?(\d)$/.exec(n); return 440 
 const list = s => s.split(' ');
 
 // tune: [beat, note, length in beats]. chords: [beat, length, bass note, 'notes']
-export const PIECES = {
+const PIECES = {
   bloom: { title: 'Full bloom', beat: .70, hits: [0, 2, 4, 6],
     chords: [[0, 2, 'G2', 'G3 B3 D4 A4'], [2, 2, 'A2', 'A3 C#4 E4 A4'], [4, 2, 'B2', 'B3 D4 F#4 A4'], [6, 5, 'D2', 'A3 D4 F#4 A4 D5']],
     tune: [[0, 'B4', 1.5], [1.5, 'D5', .5], [2, 'C#5', 1], [3, 'E5', 1], [4, 'D5', 1], [5, 'F#5', 1], [6, 'A5', 2.5], [8.5, 'D6', 2.5]],
@@ -28,11 +28,15 @@ export const SHOW_NAMES = ['bloom', 'fireworks', 'meteors', 'lanterns'];
 export const hitsOf = name => PIECES[name].hits.map(b => b * PIECES[name].beat);
 const lengthOf = p => Math.max(...p.chords.map(c => c[0] + c[1])) * p.beat + 3.2;
 
+export const parts = ac => ({ // a volume and a filter, for every file that makes sounds
+  gain(v, to) { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; },
+  filt(type, f, q = .6, to) { const x = ac.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; if (to) x.connect(to); return x; },
+});
+
 /* ---------- the instruments: each takes a frequency, a start, a length and a loudness ---------- */
 function orchestra(ac, out, hall) {
   const osc = (type, f, t, end, to, cents = 0) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.detune.value = cents; o.connect(to); o.start(t); o.stop(end); return o; };
-  const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
-  const filt = (type, f, q, to) => { const x = ac.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; x.connect(to); return x; };
+  const { gain, filt } = parts(ac);
   const place = (pan, wet) => { const p = ac.createStereoPanner(); p.pan.value = pan; p.connect(out); p.connect(gain(wet, hall)); return p; };
   const vibrato = (os, t, end, depth, rate) => { if (!depth) return; const l = ac.createOscillator(), g = gain(0); l.frequency.value = rate * (.96 + Math.random() * .08); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(depth, t + .5); l.connect(g); os.forEach(o => g.connect(o.detune)); l.start(t); l.stop(end); };
   // rise, hold and fall of a note

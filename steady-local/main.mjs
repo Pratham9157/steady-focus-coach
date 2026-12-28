@@ -4,7 +4,7 @@
 //   Steady.exe --shortcuts         only puts Steady on the desktop and in the Start menu
 //   Steady.exe --shortcuts=FOLDER  only puts a shortcut into that folder
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -18,12 +18,10 @@ app.setName('Steady'); app.setPath('userData', PROFILE); app.setAppUserModelId(I
 const link = { target: process.execPath, cwd: dirname(process.execPath), args: '', icon: ICON, iconIndex: 0, description: 'Steady focus coach (runs on this PC)', appUserModelId: ID, toastActivatorClsid: TOAST }; // with another cwd or toastActivatorClsid, the first notification would replace the shortcut with a plain one
 const desktop = () => join(app.getPath('desktop'), 'Steady.lnk'), startMenu = () => join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Steady.lnk');
 const put = file => shell.writeShortcutLink(file, existsSync(file) ? 'replace' : 'create', link);
-// A shortcut made or changed by an older version, or for a folder that has since moved, is brought up to date. A missing one stays missing
+// A shortcut that Windows changed, or for a folder that has since moved, is brought up to date. A missing one stays missing
 function mend(file) {
-  try { const l = shell.readShortcutLink(file), mine = l.target.toLowerCase() === process.execPath.toLowerCase(); if (mine ? l.toastActivatorClsid !== TOAST || l.cwd !== link.cwd : l.description === link.description && (!existsSync(l.target) || l.args.includes(join(ROOT, 'server.mjs')))) put(file); } catch { /* there is none */ }
+  try { const l = shell.readShortcutLink(file), mine = l.target.toLowerCase() === process.execPath.toLowerCase(); if (mine ? l.toastActivatorClsid !== TOAST || l.cwd !== link.cwd : l.description === link.description && !existsSync(l.target)) put(file); } catch { /* there is none */ }
 }
-// Before setup gave the program its own name, the first notification made Windows add a second entry, called Electron
-function tidy() { const file = join(dirname(startMenu()), 'Electron.lnk'); try { if (shell.readShortcutLink(file).target.toLowerCase() === process.execPath.toLowerCase()) unlinkSync(file); } catch { /* there is none */ } }
 
 /* ---------- the window ---------- */
 let win = null, base = '', leaving = 0, gone = false;
@@ -64,7 +62,7 @@ async function open(settled) {
     if (gone) return; e.preventDefault(); if (leaving) return;
     try { writeFileSync(PLACE, JSON.stringify({ ...win.getNormalBounds(), max: win.isMaximized() })); } catch { /* then it opens in its usual place */ }
     win.hide(); win.webContents.setAudioMuted(true);
-    if (!process.env.STEADY_PROFILE) { mend(desktop()); mend(startMenu()); tidy(); } // only now: with a shortcut that changes while the window is open, Windows can lose the picture in the taskbar
+    if (!process.env.STEADY_PROFILE) { mend(desktop()); mend(startMenu()); } // only now: with a shortcut that changes while the window is open, Windows can lose the picture in the taskbar
     leaving = setTimeout(async () => { await settled(); gone = true; win.destroy(); }, 1700);
   });
   win.on('session-end', () => { gone = true; });

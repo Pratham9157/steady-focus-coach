@@ -1,6 +1,6 @@
 // The sounds of the lake. Thunder, stream, fire, waves, wind and birds are recordings, piano and guitar are pieces that
 // people really played (see THIRD-PARTY.md). Rain, crickets, bowls and the soft noise are made here.
-import { hallSound } from './cheer.js';
+import { hallSound, parts } from './cheer.js';
 
 export const SOUNDS = [ // name, label, picture, loudness at the top of its slider
   ['rain', 'Rain', 'rain', .16], ['storm', 'Thunder', 'bolt', 1.4], ['brook', 'Stream', 'brook', .6], ['wave', 'Waves', 'wave', .62],
@@ -13,8 +13,7 @@ const TAPES = { wave: { files: ['waves'], over: 6 }, wind: { files: ['wind'], ov
 const BOWLS = [146.83, 220, 185, 293.66, 164.81, 246.94];
 
 export function soundscape(ac, out) {
-  const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
-  const filt = (type, f, q = .6) => { const x = ac.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; };
+  const { gain, filt } = parts(ac);
   const osc = (f, type = 'sine') => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
   const noise = brown => { const b = ac.createBuffer(1, ac.sampleRate * 5, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.4; } else d[i] = w; } const n = ac.createBufferSource(); n.buffer = b; n.loop = true; n.start(); return n; };
   const file = async name => { const r = await fetch(`sounds/${name}.ogg`); if (!r.ok) throw new Error(`${name}: ${r.status}`); return ac.decodeAudioData(await r.arrayBuffer()); };

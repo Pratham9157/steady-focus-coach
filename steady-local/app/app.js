@@ -39,7 +39,7 @@ for(const s of panels){
 const title=(id,t)=>{const h=$('t-'+id);if(h.textContent!==t)h.textContent=t};
 
 /* ---------- storage: one JSON file on this PC, through the local server ---------- */
-const LOCAL_DEF={coach:'full',model:'',voice:'af_heart',rWake:true,rWind:true,rBed:true,rStretch:true,look:'afterglow',vic:70,seen:[],said:[],vids:[],vGone:[],vidVol:100,taps:true,noTip:false}; // taps: the sounds of the games. vids: videos in the order in which they were offered. vGone: those YouTube no longer plays. noTip: no more hints about the AI coach. look: colours. vic: volume of the victory music. seen, said: shows and quotes you already had in this round
+const LOCAL_DEF={coach:'full',model:'',voice:'af_heart',rWake:true,rWind:true,rBed:true,rStretch:true,look:'afterglow',vic:70,seen:[],said:[],vids:[],vGone:[],vidVol:100,taps:true,noTip:false,tree:''}; // taps: the sounds of the games. vids: videos in the order in which they were offered. vGone: those YouTube no longer plays. noTip: no more hints about the AI coach. look: colours. vic: volume of the victory music. seen, said: shows and quotes you already had in this round
 let priv={...LOCAL_DEF};
 let puzzles=PUZZLES.map(p=>({...p})),best={}; // your puzzle list, and your best game scores
 let loaded=false,saveT=0,saving=false,again=false,seenBadges=null;
@@ -50,7 +50,7 @@ async function flush(){
   if(saving){again=true;return}
   saving=true;
   try{const r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:stateText()});if(!r.ok)throw 0;note('')}
-  catch(e){note('Could not save. Close Steady and open it again.')}
+  catch{note('Could not save. Close Steady and open it again.')}
   saving=false;if(again){again=false;flush()}
 }
 async function boot(){
@@ -63,9 +63,9 @@ async function boot(){
       Object.assign(priv,o.settings||{});seenBadges=o.badges||null;if(Array.isArray(o.chat))chat=o.chat;
       if(Array.isArray(o.puzzles))puzzles=o.puzzles;Object.assign(best,o.best||{});
     }
-    loaded=true;carry();drawChat();applyLocal();applyLook(priv.look);$('vicVol').value=priv.vic??70;render();tuneUp();rehearse();
+    loaded=true;carry();dawn(true);setTimeout(farewell,4200);drawChat();applyLocal();applyLook(priv.look);$('vicVol').value=priv.vic??70;render();tuneUp();rehearse();
     note('');
-  }catch(e){note('Your data could not be loaded. Close Steady and open it again.')}
+  }catch{note('Your data could not be loaded. Close Steady and open it again.')}
 }
 // tomorrow's top 3 from yesterday become today's first tasks, once
 function carry(){
@@ -73,7 +73,14 @@ function carry(){
   if(d.carried||!y||!(y.tomorrow||[]).length)return;
   y.tomorrow.forEach(t=>d.tasks.push({id:uid(),t,done:false}));d.carried=true;save();render();
 }
-setInterval(()=>{if(loaded)carry()},600000);
+let shownDay=dayKey(); // when Steady stays open overnight, the new day still begins with its own tasks and an empty count. A running timer finishes first
+setInterval(()=>{if(!loaded||timer)return;carry();if(dayKey()!==shownDay){shownDay=dayKey();dawn(false);render()}},30000);
+/* coming back on a new day: the flowers of the last one still hang on the tree, and then the wind takes them. If Steady stayed open overnight, they
+   wait until you were away and are back. priv.tree: the day they belong to. seen: when you last moved the mouse or pressed a key */
+let hung=null,seen=Date.now();
+function dawn(back){const k=dayKey();priv.tree||=Object.keys(days).filter(d=>d<k).sort().at(-1)||k;if(priv.tree===k||hung)return;Lake.hang(days[priv.tree]?blooms(days[priv.tree]):0);hung={at:Date.now(),back}}
+function farewell(){if(!hung?.back||Date.now()-hung.at<4000||timer||view!=='today'||document.hidden||inParty())return;hung=null;priv.tree=dayKey();save();Lake.blow()}
+for(const e of ['pointermove','keydown'])addEventListener(e,()=>{if(hung&&Date.now()-seen>6e5)hung.back=true;seen=Date.now();farewell()},{passive:true});
 
 /* ---------- scoring ---------- */
 const focusMin=d=>d.sessions.filter(s=>s.kind==='focus').reduce((a,s)=>a+s.min,0);
@@ -101,7 +108,7 @@ function win(text,big,quiet){
   render();
 }
 let actx;
-function chime(small){try{actx=actx||new AudioContext();const v=small?.07:.16;(small?[659,988]:[523,659,784]).forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*.13;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.9);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+1)})}catch(e){}}
+function chime(small){try{actx=actx||new AudioContext();const v=small?.07:.16;(small?[659,988]:[523,659,784]).forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime+i*.13;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.9);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+1)})}catch{}}
 // victory music. Without a click since the app opened, the browser keeps sound off, and the show runs without it
 async function tune(name){
   const v=(priv.vic??70)/100;if(!v)return;
@@ -147,10 +154,10 @@ $('vicVol').addEventListener('input',e=>{priv.vic=+e.target.value;save()});
 /* ---------- timer ---------- */
 let timer=null; // {kind,len(sec),start,task,next}; next = minutes a 2-minute start grows into
 let lenMin=25;
-try{timer=JSON.parse(localStorage.getItem('steady.timer')||'null')}catch(e){}
-const keepTimer=()=>{try{localStorage.setItem('steady.timer',JSON.stringify(timer))}catch(e){}};
+try{timer=JSON.parse(localStorage.getItem('steady.timer')||'null')}catch{}
+const keepTimer=()=>{try{localStorage.setItem('steady.timer',JSON.stringify(timer))}catch{}};
 function startTimer(kind,min,task,next){
-  try{actx=actx||new AudioContext();actx.resume()}catch(e){}
+  try{actx=actx||new AudioContext();actx.resume()}catch{}
   timer={kind,len:min*60,start:Date.now(),task:task||'',...(next?{next,easy:true}:{})};keepTimer();endShow(true);if(kind==='focus'){closeFilm();tip('');tidy()}paint();
   if(kind==='focus'){scrollTo(0,0);setTimeout(tuneUp,1500)}
 }
@@ -202,7 +209,6 @@ function paint(){
     $('word').textContent='On a break';
     $('btnStop').textContent=inBreak?'End the break':'Finish';
     if(inBreak)$('playTime').textContent=`Break: ${mmss(left)} left`;
-    if(inFocus)grow((Date.now()-timer.start)/60000);
     if(left<=0&&loaded){timer.next?growTimer():endTimer(true);return}
   }else roll($('clock'),pad(lenMin)+':00');
   skyWords(inFocus&&view==='today');
@@ -224,9 +230,8 @@ function skyWords(on){
   const show=()=>{const [t,who]=QUOTES[say.quote]||QUOTES[0];q.firstElementChild.innerHTML=inWords(t);q.lastElementChild.textContent=who;p.innerHTML=ic('spark')+inWords(say.praise);q.hidden=p.hidden=false;q.classList.remove('bye');p.classList.remove('bye')};
   if(change){q.classList.add('bye');p.classList.add('bye');saidT=setTimeout(show,900)}else show();
 }
-const grow=(extra=0)=>Lake.grow((focusMin(day())+extra)/(+profile.goal||180));
 const tock=()=>{paint();if(scape)scape.beat()};
-try{const w=new Worker('tick.js');w.onmessage=tock;w.onerror=()=>setInterval(tock,1000)}catch(e){setInterval(tock,1000)}
+try{const w=new Worker('tick.js');w.onmessage=tock;w.onerror=()=>setInterval(tock,1000)}catch{setInterval(tock,1000)}
 /* the length of a session: drag along the ticks, or use the arrow keys */
 const TICKS=24;$('scrub').innerHTML='<i></i>'.repeat(TICKS)+[25,50,90].map(m=>`<span style="left:calc(14px + (100% - 28px)*${(m/5-1)/(TICKS-1)})">${m}</span>`).join('');
 const ticks=[...$('scrub').querySelectorAll('i')];
@@ -290,7 +295,7 @@ function renderTasks(d){
 }
 /* a flower on the tree for each finished task and habit. It opens when its light arrives */
 let flying=0;
-const blooms=()=>{const d=day();return tasksDone(d)+(profile.habits||[]).filter(h=>d.hb&&d.hb[h.id]).length};
+const blooms=(d=day())=>tasksDone(d)+(profile.habits||[]).filter(h=>d.hb&&d.hb[h.id]).length;
 const syncFlowers=()=>Lake.flowers(Math.max(0,blooms()-flying));
 function flower(el,colors){if(view!=='today'||inParty())return;flying++;Lake.fly(mid(el),Lake.spot(blooms()-1),()=>{flying--;syncFlowers()},{n:170,colors})}
 
@@ -540,7 +545,7 @@ $('pzForm').addEventListener('submit',e=>{
   if(puzzles.some(p=>p.name.toLowerCase()===name.toLowerCase())){msg(`${name} is already on your list.`);return}
   if(url){
     if(!/^[a-z][a-z\d+.-]*:/i.test(url))url='https://'+url;
-    try{const u=new URL(url);if(!web(u.href)||!u.hostname.includes('.'))throw 0;url=u.href}catch(x){msg('That link doesn\'t look right. It should be something like https://example.com');return}
+    try{const u=new URL(url);if(!web(u.href)||!u.hostname.includes('.'))throw 0;url=u.href}catch{msg('That link doesn\'t look right. It should be something like https://example.com');return}
   }
   puzzles.unshift({id:uid(),name,url,desc:$('pzDesc').value.trim()});save();renderPuzzles();e.target.reset();msg(`Added ${name}.`);$('pzName').focus();
 });
@@ -586,7 +591,7 @@ let film=null,offered=[],news=[],hits=null; // film: what is on the screen, {v,p
 const clock=s=>Math.floor(s/60)+':'+pad(Math.round(s)%60);
 $('vTopic').insertAdjacentHTML('beforeend',Object.entries(TOPICS).map(([k,t])=>`<option value="${k}">${t}</option>`).join(''));
 const ago=t=>{const d=Math.round((Date.now()-t)/864e5),f=new Intl.RelativeTimeFormat('en',{numeric:'auto'});return d<14?f.format(-d,'day'):d<60?f.format(-Math.round(d/7),'week'):d<700?f.format(-Math.round(d/30.4),'month'):f.format(-Math.round(d/365),'year')};
-const getNews=async()=>{try{news=await(await fetch('/api/new')).json()}catch(e){}};
+const getNews=async()=>{try{news=await(await fetch('/api/new')).json()}catch{}};
 function offer(){
   if(hits){const l=fitting(hits.list,+$('vLen').value,priv.vGone);if(hits.at>=l.length)hits.at=0;offered=l.slice(hits.at,hits.at+4);$('vNext').hidden=l.length<5}
   else{
@@ -604,7 +609,7 @@ function found(text='',ask=status.tube?'':keyName()){$('btnKey').textContent=key
 async function look(){
   const q=$('vFind').value.trim();if(!q){hits=null;found();offer();return}
   const mine=hits={list:[],at:0},own=find(q,news);found('Searching…');let r={error:'none'};
-  if(status.tube)try{r=await(await fetch('/api/search',{method:'POST',body:JSON.stringify({q})})).json()}catch(e){r={error:'net'}}
+  if(status.tube)try{r=await(await fetch('/api/search',{method:'POST',body:JSON.stringify({q})})).json()}catch{r={error:'net'}}
   if(hits!==mine)return;hits.list=r.error?own:r.list;
   if(r.error==='none')found(own.length?'From Steady’s own videos. A free key searches all of YouTube.':'Steady’s own videos have nothing on that. A free key searches all of YouTube.');
   else if(r.error)found(...OFF[r.error]);
@@ -613,7 +618,7 @@ async function look(){
 }
 $('vForm').addEventListener('submit',e=>{e.preventDefault();look()});$('vFind').addEventListener('input',e=>{if(!e.target.value&&hits)look()});
 function askKey(){$('keyIn').value='';$('keyMsg').textContent='';$('keyDrop').hidden=!status.tube;$('keyDlg').showModal()}
-const sendKey=async key=>{try{return(await(await fetch('/api/key',{method:'PUT',body:JSON.stringify({key})})).json()).error}catch(e){return'net'}};
+const sendKey=async key=>{try{return(await(await fetch('/api/key',{method:'PUT',body:JSON.stringify({key})})).json()).error}catch{return'net'}};
 for(const id of ['vKey','btnKey'])$(id).addEventListener('click',askKey);$('keyClose').addEventListener('click',()=>$('keyDlg').close());
 $('keyDrop').addEventListener('click',async()=>{if(await sendKey(''))return;status.tube=false;$('keyDlg').close();toast('The key is removed.');if(hits)look();else found()});
 $('keyForm').addEventListener('submit',async e=>{
@@ -646,7 +651,7 @@ async function writeReview(){
   if(!coachReady){r.textContent=offlineReply('review my week');return}
   r.textContent='Writing…';
   try{r.textContent=split(await llm([brief(),{role:'user',content:'Write my weekly review: 3 real wins (specific), the biggest time leak you see, my sleep pattern in one line, and 3 commitments for next week. Under 180 words. Do not add tasks.'}],t=>r.textContent=split(t,true).say||'Writing…')).say}
-  catch(e){reviewed='';r.textContent='Could not write the review right now.'}
+  catch{reviewed='';r.textContent='Could not write the review right now.'}
 }
 
 /* ---------- settings ---------- */
@@ -688,17 +693,17 @@ $('btnRestore').addEventListener('click',()=>{
     if(o.settings){Object.assign(priv,o.settings);applyLook(priv.look);$('vicVol').value=priv.vic??70}
     if(Array.isArray(o.puzzles))puzzles=o.puzzles;if(o.best)best=o.best;
     save();render();$('dataMsg').textContent='Backup restored.';
-  }catch(e){$('dataMsg').textContent='That doesn\'t look like a Steady backup.'}
+  }catch{$('dataMsg').textContent='That doesn\'t look like a Steady backup.'}
 });
 let wipeArm=0;
 $('btnWipe').addEventListener('click',async()=>{
   if(Date.now()-wipeArm>5000){wipeArm=Date.now();$('btnWipe').textContent='Tap again to delete everything';setTimeout(()=>$('btnWipe').textContent='Delete all my data',5000);return}
   wipeArm=0;$('btnWipe').textContent='Delete all my data';
   clearTimeout(saveT);
-  try{await fetch('/api/state',{method:'DELETE'})}catch(e){}
+  try{await fetch('/api/state',{method:'DELETE'})}catch{}
   for(const k of Object.keys(days))delete days[k];
   profile={...DEF};priv={...LOCAL_DEF};seenBadges=null;puzzles=PUZZLES.map(p=>({...p}));best={};
-  try{['steady.timer','steady.draft','steady.rem','steady.look'].forEach(k=>localStorage.removeItem(k))}catch(e){}
+  try{['steady.timer','steady.draft','steady.rem','steady.look'].forEach(k=>localStorage.removeItem(k))}catch{}
   timer=null;chat=[];picked='';applyLook(priv.look);$('vicVol').value=priv.vic;drawChat();render();$('dataMsg').textContent='Everything is deleted.';
 });
 function applyLocal(){
@@ -711,7 +716,7 @@ function applyLocal(){
 }
 let missed=false; // one unanswered question doesn't mean that the local AI is gone: ask again before saying so
 async function refreshStatus(){
-  let s;try{s=await (await fetch('/api/status')).json()}catch(e){return}
+  let s;try{s=await (await fetch('/api/status')).json()}catch{return}
   if(coachReady&&!s.ollama&&!missed){missed=true;setTimeout(refreshStatus,5000);return}
   missed=false;status=s;if(!hits)found();if(loaded){applyLocal();if(view==='coach')warmCoach()}
 }
@@ -733,10 +738,10 @@ function coachTip(wait){
 
 /* ---------- reminders: desktop notifications while Steady is open ---------- */
 function notify(title,body){
-  try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification(title,{body,icon:'/icon.svg',tag:title});n.onclick=()=>{if(window.steadyWindow)window.steadyWindow.front();else window.focus();n.close()}}}catch(e){}
+  try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification(title,{body,icon:'/icon.svg',tag:title});n.onclick=()=>{if(window.steadyWindow)window.steadyWindow.front();else window.focus();n.close()}}}catch{}
 }
-let fired={};try{fired=JSON.parse(localStorage.getItem('steady.rem')||'{}')}catch(e){}
-const fire=(key,title,body)=>{const k=dayKey()+':'+key;if(fired[k])return;fired[k]=1;try{localStorage.setItem('steady.rem',JSON.stringify(fired))}catch(e){}notify(title,body);toast(body,8000);chime()};
+let fired={};try{fired=JSON.parse(localStorage.getItem('steady.rem')||'{}')}catch{}
+const fire=(key,title,body)=>{const k=dayKey()+':'+key;if(fired[k])return;fired[k]=1;try{localStorage.setItem('steady.rem',JSON.stringify(fired))}catch{}notify(title,body);toast(body,8000);chime()};
 let stretchTold=false;
 setInterval(()=>{
   if(!loaded)return;
@@ -895,7 +900,7 @@ addEventListener('pointerdown',e=>hush(e.target.closest('.lantern')));
 /* ---------- render ---------- */
 function render(){
   $('parked').innerHTML=(day().parked||[]).map(x=>`<li><button type="button" data-p="${esc(x.id)}">${esc(x.t)}<small>Let it go</small></button></li>`).join('');
-  syncLamps();syncFlowers();grow();
+  syncLamps();syncFlowers();
   const d=day(),fm=focusMin(d),goal=+profile.goal||180;
   $('dayline').textContent=`${fm} of ${goal} min today`;
   renderTasks(d);renderRiver(d);
@@ -972,16 +977,16 @@ $('dock').addEventListener('pointerleave',()=>$('dock').querySelectorAll('a,butt
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector('dialog[open]')){const last=shown[view].at(-1);if(last)panel(last,false);else endShow(true)}}); // Esc closes the panel you opened last
 addEventListener('resize',()=>{room();placeLamps()});
 /* colours */
-function applyLook(n){if(!Lake.SETS[n])n='afterglow';priv.look=n;document.documentElement.dataset.set=n;Lake.set(n);for(const b of $('sets').children){const on=b.dataset.s===n;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1}try{localStorage.setItem('steady.look',n)}catch(e){}}
+function applyLook(n){if(!Lake.SETS[n])n='afterglow';priv.look=n;document.documentElement.dataset.set=n;Lake.set(n);for(const b of $('sets').children){const on=b.dataset.s===n;b.setAttribute('aria-checked',String(on));b.tabIndex=on?0:-1}try{localStorage.setItem('steady.look',n)}catch{}}
 $('sets').addEventListener('click',e=>{const b=e.target.closest('button');if(b){applyLook(b.dataset.s);save()}});
 $('sets').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const l=[...$('sets').children],b=l[(l.indexOf(e.target)+d+l.length)%l.length];b.focus();b.click()});
-try{applyLook(localStorage.getItem('steady.look')||'afterglow')}catch(e){} // before your data arrives, so that the colours don't jump
+try{applyLook(localStorage.getItem('steady.look')||'afterglow')}catch{} // before your data arrives, so that the colours don't jump
 setLen(25);route();
 
 /* ---------- drafts survive a reload ---------- */
-function snap(){try{localStorage.setItem('steady.draft',JSON.stringify({task:$('taskIn').value,msg:$('chatIn').value}))}catch(e){}}
+function snap(){try{localStorage.setItem('steady.draft',JSON.stringify({task:$('taskIn').value,msg:$('chatIn').value}))}catch{}}
 $('taskIn').addEventListener('input',snap);$('chatIn').addEventListener('input',snap);
-try{const s=JSON.parse(localStorage.getItem('steady.draft')||'{}');if(s.task)$('taskIn').value=s.task;if(s.msg)$('chatIn').value=s.msg}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('steady.draft')||'{}');if(s.task)$('taskIn').value=s.task;if(s.msg)$('chatIn').value=s.msg}catch{}
 
 /* ---------- start ---------- */
 drawChat();

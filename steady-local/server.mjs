@@ -5,7 +5,7 @@ import { readFile, writeFile, rename, mkdir, readdir, rm, stat } from 'node:fs/p
 import { createReadStream, existsSync } from 'node:fs';
 import { join, normalize, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fork, spawn } from 'node:child_process';
+import { fork } from 'node:child_process';
 import { tube } from './tube.mjs';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -23,8 +23,7 @@ const MOUNTS = [
   ['/', join(ROOT, 'app/')],
 ];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.woff2': 'font/woff2',
-  '.onnx': 'application/octet-stream', '.task': 'application/octet-stream', '.tflite': 'application/octet-stream', '.data': 'application/octet-stream' };
+  '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.woff2': 'font/woff2' };
 
 // The page may only talk to this server: no outside scripts, fonts, images or network calls. The one exception is the frame in which a video plays
 const SECURITY = {
@@ -88,7 +87,7 @@ function voice() {
 }
 const speak = (text, id) => new Promise((ok, no) => {
   const t = voice(), end = (then, x) => { t.off('message', heard); t.off('exit', gone); then(x); }, gone = () => end(no, new Error('The voice stopped.'));
-  const heard = m => { if ('ready' in m) return; m.pcm ? end(ok, Buffer.from(m.pcm)) : end(no, new Error(m.error)); }; t.on('message', heard); t.once('exit', gone); t.send({ text, id }, e => { if (e) gone(); });
+  const heard = m => { m.pcm ? end(ok, Buffer.from(m.pcm)) : end(no, new Error(m.error)); }; t.on('message', heard); t.once('exit', gone); t.send({ text, id }, e => { if (e) gone(); });
 });
 async function say(req, res) {
   const { text, voice: id } = JSON.parse(await readBody(req, 1e4)); if (!text) { if (VOICE.every(there)) voice(); return send(res, 200, { ok: true }); }
@@ -119,7 +118,7 @@ async function thumb(res, id) {
 async function serveFile(req, res, urlPath) {
   for (const [prefix, dir] of MOUNTS) {
     if (!urlPath.startsWith(prefix)) continue;
-    let rel = decodeURIComponent(urlPath.slice(prefix.length)) || 'index.html';
+    const rel = decodeURIComponent(urlPath.slice(prefix.length)) || 'index.html';
     const file = normalize(join(dir, rel));
     if (!file.startsWith(normalize(dir)) || rel.includes('\0')) return send(res, 403, 'forbidden', 'text/plain');
     try {
@@ -138,8 +137,7 @@ const server = http.createServer(async (req, res) => {
   if (!HOSTS.has(req.headers.host || '')) return send(res, 403, 'forbidden', 'text/plain');
   const origin = req.headers.origin;
   if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !HOSTS.has(origin.replace(/^https?:\/\//, ''))) return send(res, 403, 'forbidden', 'text/plain');
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const p = url.pathname;
+  const p = new URL(req.url, `http://${req.headers.host}`).pathname;
   try {
     if (p === '/api/state') {
       if (req.method === 'GET') return send(res, 200, existsSync(STATE) ? await readFile(STATE, 'utf8') : '{}');
@@ -174,11 +172,5 @@ export function start() {
   });
 }
 
-// `node server.mjs` opens the window as well (older shortcuts do this). With STEADY_NO_OPEN it is only the server
-if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) {
-  if (process.env.STEADY_NO_OPEN) start().then(url => console.log(`Steady is running at ${url}/  (only reachable from this PC)`), e => { console.error(e); process.exit(1); });
-  else {
-    const exe = join(ROOT, 'runtime', 'Steady.exe'), opt = { cwd: ROOT, detached: true, stdio: 'ignore' };
-    if (existsSync(exe)) spawn(exe, [], opt).unref(); else spawn('start "Steady" start.bat', { ...opt, shell: true }).unref(); // the first start, in a window that shows how far it is
-  }
-}
+// `node server.mjs` runs the server without the window
+if (process.argv[1] && fileURLToPath(import.meta.url) === normalize(process.argv[1])) start().then(url => console.log(`Steady is running at ${url}/  (only reachable from this PC)`), e => { console.error(e); process.exit(1); });

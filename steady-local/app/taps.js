@@ -1,13 +1,13 @@
 // The sounds of the games: marimba, vibraphone, playing cards, a wood block and a pencil. All of them are short recordings
 // (see THIRD-PARTY.md), and every note comes from one five-note scale, so that nothing you do sounds wrong or loud.
-import { hallSound } from './cheer.js';
+import { hallSound, parts } from './cheer.js';
 
 const WOOD = [['wood-1', 349.2], ['wood-2', 524.6], ['wood-3', 782.9], ['wood-4', 987.8]], METAL = [['metal-1', 587.3], ['metal-2', 880], ['metal-3', 1318.5]]; // the file, and its pitch
 const MANY = { card: 4, tile: 3, pencil: 4 }, FILES = [...WOOD, ...METAL].map(s => s[0]).concat('low', ...Object.entries(MANY).map(([k, n]) => Array.from({ length: n }, (_, i) => `${k}-${i + 1}`)).flat());
 const pitch = step => 293.66 * 2 ** (Math.floor(step / 5) + [0, 2, 4, 7, 9][step % 5] / 12); // step 0 is the D above middle C, step 5 the next D
 
 export function gameSounds(ac) {
-  const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; g.connect(to); return g; };
+  const { gain } = parts(ac);
   const out = gain(1, ac.destination), hall = ac.createConvolver(), far = gain(.35, hall), bank = {}, last = {}; hall.buffer = hallSound(ac); hall.connect(out);
   const ready = Promise.all(FILES.map(async f => { const r = await fetch(`sounds/play/${f}.ogg`); if (!r.ok) throw new Error(`${f}: ${r.status}`); bank[f] = await ac.decodeAudioData(await r.arrayBuffer()); })).catch(e => console.error(e));
   function hit(file, { rate = 1, v = 1, at = 0, echo = true } = {}) {

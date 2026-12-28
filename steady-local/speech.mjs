@@ -46,4 +46,4 @@ async function say(text, id) {
 let line = Promise.resolve();
 process.on('message', ({ text, id }) => { line = line.then(() => say(text, id)).then(pcm => process.send({ pcm: Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength) }), e => process.send({ error: String(e.message || e) })); });
 process.on('disconnect', () => process.exit());
-engine.then(() => process.send({ ready: true }), e => { process.send({ error: String(e.message || e) }); process.exit(1); });
+engine.catch(e => { process.send({ error: String(e.message || e) }); process.exit(1); });

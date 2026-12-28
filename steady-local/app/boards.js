@@ -114,11 +114,11 @@ export function merge(stage, { say, play, done, keep }) {
 /* ---------- mini sudoku: 1 to 6 in every row, column and box ---------- */
 const PEERS = range(36).map(i => range(36).filter(j => j !== i && (i % 6 === j % 6 || Math.floor(i / 6) === Math.floor(j / 6) || (Math.floor(i / 12) === Math.floor(j / 12) && Math.floor(i % 6 / 3) === Math.floor(j % 6 / 3)))));
 const free = (g, i) => range(6).map(n => n + 1).filter(n => !PEERS[i].some(j => g[j] === n));
-export function solutions(g, most = 2) { // how many ways there are to fill it, counted up to `most`
+function solutions(g, most = 2) { // how many ways there are to fill it, counted up to `most`
   let i = -1, few = null; for (const k of range(36)) if (!g[k]) { const f = free(g, k); if (!few || f.length < few.length) { few = f; i = k; } }
   if (i < 0) return 1; let n = 0; for (const v of few) { g[i] = v; n += solutions(g, most - n); if (n >= most) break; } g[i] = 0; return n;
 }
-export function makeSudoku() {
+function makeSudoku() {
   const rows = shuffle(range(3)).flatMap(b => shuffle([0, 1]).map(r => b * 2 + r)), cols = shuffle(range(2)).flatMap(b => shuffle(range(3)).map(c => b * 3 + c)), names = shuffle(range(6).map(n => n + 1));
   const full = rows.flatMap(r => cols.map(c => names[(3 * (r % 2) + Math.floor(r / 2) + c) % 6])), g = [...full]; let left = 36;
   for (const i of shuffle(range(36))) { if (left <= 18) break; const v = g[i]; g[i] = 0; if (solutions([...g]) === 1) left--; else g[i] = v; }

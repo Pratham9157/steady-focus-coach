@@ -38,27 +38,64 @@ The bar at the bottom holds every menu. Click a button to open its panel and cli
 
 ## What it can do for you
 
-**Having thoughts while studying?** Park them as lanterns on the lake and carry on. When you're done with a thought, click its lantern and see a little surprise.
-
-**Completed a task?** Tick it off, and keep an eye on the tree.
-
-**Reached the end of a session?** Leave the sound on and don't click away too fast. It isn't the same every time.
-
-**Can't get started?** Two minutes is a real session here, and a short warm-up can carry you into a longer one.
-
-**Too quiet, or too loud around you?** Mix twelve sounds: rain, a stream, birds, a fire, piano, guitar and more.
-
-**Is your phone calling?** Switch on the camera, and Steady reminds you gently when you pick up your phone, look away for long or get sleepy. It speaks up only during a session, and records nothing.
-
-**Not sure where to begin?** Ask the coach to plan your day, get you going, or fix your sleep. You can type or speak, and it can answer out loud.
-
-**Need a break that ends?** There are eight small games, a new puzzle for every break, stretches, riddles, and a breathing flower to follow.
-
-**Want to watch something?** Videos play inside Steady, so you don't end up on YouTube for an hour. It suggests short ones that fit your break, new uploads among them, or you can search for your own. In the mood for a song? Pick **Music**. When the video ends, nothing else starts.
-
-**Mornings slipping away?** Check in when you get up and when you go to bed, and watch the times settle.
-
-**Wondering if it's working?** Progress shows your last two weeks, your streak and your badges. Reach your daily goal and see what appears over that day.
+<table>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/icons/run.svg" width="40" alt="">
+<p><b>Can't get started?</b><br>Two minutes is a real session here, and a short warm-up can carry you into a longer one.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/chat.svg" width="40" alt="">
+<p><b>Not sure where to begin?</b><br>Ask the coach to plan your day or fix your sleep. Type or speak, and it can answer out loud.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/sun.svg" width="40" alt="">
+<p><b>Mornings slipping away?</b><br>Check in when you get up and when you go to bed, and watch the times settle.</p>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/icons/lamp.svg" width="40" alt="">
+<p><b>Having thoughts while studying?</b><br>Park them as lanterns on the lake and carry on. Click one when you're done with it, for a little surprise.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/note.svg" width="40" alt="">
+<p><b>Too quiet, or too loud?</b><br>Mix twelve sounds: rain, a stream, birds, a fire, piano, guitar and more.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/cam.svg" width="40" alt="">
+<p><b>Is your phone calling?</b><br>Switch on the camera, and Steady reminds you gently when you pick it up or get sleepy. Only during a session, and it records nothing.</p>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/icons/tree.svg" width="40" alt="">
+<p><b>Completed a task?</b><br>Tick it off, and keep an eye on the tree. Look again when you come back tomorrow.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/star.svg" width="40" alt="">
+<p><b>Reached the end of a session?</b><br>Leave the sound on and don't click away too fast. It isn't the same every time.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/bars.svg" width="40" alt="">
+<p><b>Wondering if it's working?</b><br>See your last two weeks, your streak and your badges. Reach your daily goal, and something appears over that day.</p>
+</td>
+</tr>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/icons/lotus.svg" width="40" alt="">
+<p><b>Need a break that ends?</b><br>Breathe with a flower of light, stretch, or solve a riddle. Then one click takes you back.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/puzzle.svg" width="40" alt="">
+<p><b>Want something to play?</b><br>A new puzzle for every break, and eight small games that close when your break does.</p>
+</td>
+<td width="33%" valign="top">
+<img src="docs/icons/play.svg" width="40" alt="">
+<p><b>Want to watch something?</b><br>Short videos that fit your break, inside Steady, so you don't end up on YouTube for an hour. Songs too, if you ask.</p>
+</td>
+</tr>
+</table>
 
 The rest is for you to find.
 

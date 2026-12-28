@@ -42,7 +42,7 @@ const PRAISE=[
   ['You started. That was the hardest part.','You showed up. That counts.','You chose this over everything else you could be doing.','One thing at a time. You’re doing it.','This is how it gets done, and you’re doing it.'],
   ['Half an hour of real work. That’s yours now.','Thirty minutes in, and you’re still here. Well done.','You found your pace. It suits you.','Half an hour without giving in. Strong.'],
   ['A full hour. That takes real discipline.','One hour of deep work. Be proud of that.','You kept going when stopping was easy.'],
-  ['An hour and a half. Very few things can resist that.','Ninety minutes of focus. That is outstanding.','Look how the tree has grown. That was you.'],
+  ['An hour and a half. Very few things can resist that.','Ninety minutes of focus. That is outstanding.','Look how far you have come today. That was you.'],
 ];
 export function praise(half,{streak,minutes,tasks,better}){
   const l=[...PRAISE[Math.min(half,PRAISE.length-1)]];
