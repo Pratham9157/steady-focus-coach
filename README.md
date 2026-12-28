@@ -6,7 +6,7 @@
 
 Steady is a Windows app for people who keep losing their days: late mornings, late nights, and hours that slip away. It opens on a quiet lake at dusk. You pick one task and start the timer, and the lake keeps you company until you're done.
 
-There is no account and no sign-up. The camera, your voice and everything you write stay on your laptop.
+There is no account and no sign-up. The camera, your voice, your tasks and your thoughts stay on your laptop.
 
 **Contents:** [Install](#install) · [Your first day](#your-first-day) · [What it can do for you](#what-it-can-do-for-you) · [Two optional extras](#two-optional-extras) · [Privacy](#privacy) · [Help](#help)
 
@@ -85,7 +85,7 @@ The search box under **Break → Videos** looks through Steady's own videos righ
 2. Open [Credentials](https://console.cloud.google.com/apis/credentials), choose **Create credentials**, then **API key**.
 3. In Steady open **Settings → YouTube search** and paste the key.
 
-That gives you 100 searches a day. The key stays on your laptop, so please don't share it. Steady doesn't play music videos, because of copyright. For music there are the piano and the guitar under Sounds.
+That gives you 100 searches a day. The key stays on your laptop. Treat it like a password. Steady doesn't play music videos, because of copyright. For music there are the piano and the guitar under Sounds.
 
 ## Privacy
 
