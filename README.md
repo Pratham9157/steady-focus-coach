@@ -145,4 +145,4 @@ After the first start, only the videos need the internet. The details, and how t
 
 More answers are in [steady-local/README.md](steady-local/README.md#troubleshooting). Something else is wrong? [Open an issue](https://github.com/Pratham9157/steady-focus-coach/issues).
 
-The app is in `steady-local/`. The `index.html` next to it is an older version that ran as a page inside Claude, and you don't need it. Recordings, typefaces and design parts by others are listed in [THIRD-PARTY.md](steady-local/THIRD-PARTY.md).
+The app is in `steady-local/`. Recordings, typefaces and design parts by others are listed in [THIRD-PARTY.md](steady-local/THIRD-PARTY.md).
