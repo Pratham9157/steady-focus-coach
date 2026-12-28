@@ -1,12 +1,12 @@
 // Small games for Steady: a 60-second warm-up before focus, and the games for breaks (six of them are in boards.js).
-// Each one draws into `stage`, reports back through callbacks, and returns a stop() function.
+// Each one draws into `stage`, reports back through callbacks, and returns a stop() function. play(name, n) makes a sound (taps.js).
 import { el, shuffle, hunt, lights, slide, out, merge, sudoku } from './boards.js';
 const rand = (a, b) => a + Math.random() * (b - a);
 
 /* ---------- warm-up: follow the dot, then tap only the gold circles ---------- */
 const WARM_SEC = 60, DOT_SEC = 30, BEAT = 1.4, SHOW = 1;
 
-export function warmUp(stage, { say, progress, done }) {
+export function warmUp(stage, { say, play, progress, done }) {
   // With reduced motion there is no moving dot, so the whole minute is the tapping part
   const dotSec = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : DOT_SEC;
   const dot = el('i', 'dot');
@@ -18,7 +18,7 @@ export function warmUp(stage, { say, progress, done }) {
   const tap = () => {
     if (!circle || circle.tapped) return;
     circle.tapped = true;
-    if (circle.gold) hits++; else slips++;
+    if (circle.gold) play('step', 3 + hits++ % 5); else { slips++; play('no'); }
     dot.classList.add(circle.gold ? 'yes' : 'no');
   };
   const onKey = e => { if (e.code === 'Space' && tapping) { e.preventDefault(); if (!e.repeat) tap(); } };
@@ -64,7 +64,7 @@ const CARDS = {
   star: svg('<path d="M20 4l4.9 10.4 11.4 1.5-8.3 7.9 2.1 11.3L20 29.6 9.9 35.1 12 23.8 3.7 15.9 15.1 14.4z" fill="#c4502f"/>'),
 };
 
-function memory(stage, { say, done }) {
+function memory(stage, { say, play, done }) {
   const grid = el('div', 'mem'), names = shuffle([...Object.keys(CARDS), ...Object.keys(CARDS)]);
   let open = [], moves = 0, found = 0, t0 = 0, backT = 0;
   const label = (b, text) => b.setAttribute('aria-label', `Card ${+b.dataset.i + 1}, ${text}`);
@@ -77,7 +77,7 @@ function memory(stage, { say, done }) {
     const b = e.target.closest('button');
     if (!b || b.className) return;       // already face up
     if (backT) hide();                   // a new card turns the last mismatch back straight away
-    t0 = t0 || performance.now();
+    t0 = t0 || performance.now(); play('card');
     const name = names[b.dataset.i];
     b.className = 'up'; b.innerHTML = CARDS[name]; label(b, name);
     open.push(b);
@@ -85,9 +85,9 @@ function memory(stage, { say, done }) {
     moves++;
     if (names[open[0].dataset.i] === name) {
       open.forEach(x => { x.className = 'up got'; });
-      open = []; found++;
+      open = []; found++; play('pair', 4 + Math.ceil(found / 2));
       if (found === 8) return done({ moves, sec: Math.round((performance.now() - t0) / 1000) });
-    } else backT = setTimeout(hide, 900);
+    } else backT = setTimeout(() => { hide(); play('card'); }, 900);
     say(`${found} of 8 pairs, ${moves} ${moves === 1 ? 'move' : 'moves'}.`);
   });
   return () => clearTimeout(backT);
@@ -96,18 +96,19 @@ function memory(stage, { say, done }) {
 /* ---------- reaction test: five rounds, average time ---------- */
 const ROUNDS = 5, TOO_FAST = 100; // nobody reacts in under 100 ms, so that was a guess
 
-function reaction(stage, { say, done }) {
+function reaction(stage, { say, play, done }) {
   const pad = el('button', 'pad', { type: 'button' }), times = [];
   let state = '', timer = 0, t0 = 0;
   const show = (s, text) => { state = s; pad.className = 'pad ' + s; pad.textContent = text; };
   const wait = () => { show('wait', 'Wait for gold…'); timer = setTimeout(() => { show('go', 'Now!'); t0 = performance.now(); }, rand(1300, 3600)); };
+  const early = () => { play('no'); pause('Too soon. Wait for gold.'); }; // the gold itself is silent: with a sound you would react faster, and old results couldn't be compared
   const pause = text => { clearTimeout(timer); show('rest', text); timer = setTimeout(wait, 1100); };
   const press = () => {
-    if (state === 'wait') return pause('Too soon. Wait for gold.');
+    if (state === 'wait') return early();
     if (state !== 'go') return;
     const ms = Math.round(performance.now() - t0);
-    if (ms < TOO_FAST) return pause('Too soon. Wait for gold.');
-    times.push(ms);
+    if (ms < TOO_FAST) return early();
+    times.push(ms); play('step', 3 + times.length);
     say(`Round ${times.length} of ${ROUNDS}: ${ms} ms.`);
     if (times.length < ROUNDS) return pause(ms + ' ms');
     const avg = Math.round(times.reduce((a, b) => a + b, 0) / ROUNDS);
@@ -124,13 +125,13 @@ function reaction(stage, { say, done }) {
 }
 
 const time = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`, faster = (a, b) => a.sec < b.sec, fewer = (a, b) => a.moves < b.moves || (a.moves === b.moves && a.sec < b.sec);
-export const GAMES = { // the name, the picture, how to start it, which of two results is better, and a result in words
+export const GAMES = { // the name, the picture, how to start it, which of two results is better, and a result in words. ends: it can only end, not be solved
   memory: { title: 'Memory match', pic: 'grid', start: memory, better: fewer, text: r => `${r.moves} moves in ${time(r.sec)}` },
   reaction: { title: 'Reaction test', pic: 'bolt', start: reaction, better: (a, b) => a.ms < b.ms, text: r => `${r.ms} ms on average` },
   hunt: { title: 'Number hunt', pic: 'count', start: hunt, better: faster, text: r => time(r.sec) },
-  lights: { title: 'Light echo', pic: 'lights', start: lights, better: (a, b) => a.row > b.row, text: r => `${r.row} in a row` },
+  lights: { title: 'Light echo', pic: 'lights', start: lights, ends: true, better: (a, b) => a.row > b.row, text: r => `${r.row} in a row` },
   slide: { title: 'Sliding tiles', pic: 'slide', start: slide, better: faster, text: r => `${time(r.sec)}, ${r.moves} moves` },
   out: { title: 'Lanterns out', pic: 'lamp', start: out, better: fewer, text: r => `${r.moves} taps in ${time(r.sec)}` },
-  merge: { title: '2048', pic: 'merge', start: merge, better: (a, b) => a.score > b.score, text: r => `${r.score} points` },
+  merge: { title: '2048', pic: 'merge', start: merge, ends: true, better: (a, b) => a.score > b.score, text: r => `${r.score} points` },
   sudoku: { title: 'Mini sudoku', pic: 'nine', start: sudoku, better: faster, text: r => time(r.sec) },
 };

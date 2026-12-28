@@ -72,6 +72,13 @@
       <div class="tabs" aria-label="Something to do" role="group"><button type="button" class="btn" data-panel="puzzle"><svg class="i" aria-hidden="true"><use href="#i-puzzle"/></svg>Puzzle</button><button type="button" class="btn" data-panel="games"><svg class="i" aria-hidden="true"><use href="#i-pad"/></svg>Games</button><button type="button" class="btn" data-panel="moment"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg>Little moment</button><button type="button" class="btn" data-panel="videos"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Videos</button></div>
     </section>
 
+    <!-- a video on your break. The player itself comes from watch.js -->
+    <section class="cinema" id="cinema" aria-label="Video" tabindex="-1" hidden>
+      <div class="screen"><div class="film" id="film"></div>
+        <div class="after" id="after" hidden><p class="big" id="afterTop"></p><p class="word" id="afterSub"></p><div class="go"><button type="button" class="btn" id="afterMore">Watch another</button><button type="button" class="btn main" id="afterGo"></button></div></div></div>
+      <div class="under"><p><b id="filmName"></b><span class="quiet" id="filmBy"></span></p><span class="quiet" id="filmLeft"></span><button type="button" class="btn" data-panel="videos">Something else</button><button type="button" class="btn" id="filmClose">Close</button></div>
+    </section>
+
     <section class="stage" data-v="progress" aria-label="Progress" hidden>
       <div class="goal" id="goalLine" aria-hidden="true"><span></span></div>
       <div class="days" id="days" aria-hidden="true"></div>
@@ -146,9 +153,12 @@
         <label class="quiet inline">Remind me after <select id="nudgeAfter"><option value="20">20 seconds</option><option value="45" selected>45 seconds</option><option value="90">90 seconds</option></select></label>
       </section>
       <section class="panel glass" data-p="videos" data-title="Something to watch" hidden>
-        <div class="acts"><select id="freshLen" aria-label="How long"><option value="10">About 10 min</option><option value="20">About 20 min</option><option value="45">A longer listen</option></select><button type="button" class="btn" id="btnFresh">Suggest</button></div>
-        <ul class="list" id="freshList"></ul>
-        <div id="cats"></div>
+        <div class="glow"><form id="vForm"><label class="sr" for="vFind">Search videos</label><input type="search" id="vFind" placeholder="Search videos" autocomplete="off" maxlength="120"><button type="submit" class="send" aria-label="Search"><svg class="i" aria-hidden="true"><use href="#i-find"/></svg></button></form></div>
+        <div class="two"><select id="vTopic" aria-label="Topic"><option value="">Anything</option></select><select id="vLen" aria-label="Length"><option value="5">5 min</option><option value="10">10 min</option><option value="20">20 min</option></select></div>
+        <p class="quiet" id="vSay" role="status" hidden></p><button type="button" class="btn" id="vKey" hidden></button>
+        <div class="shelf" id="shelf"></div>
+        <div class="row"><button type="button" class="btn" id="vNext"><svg class="i" aria-hidden="true"><use href="#i-loop"/></svg>Show others</button></div>
+        <p class="quiet" id="vNote">These open on your break.</p>
       </section>
       <section class="panel glass" data-p="review" data-title="Your weekly review" hidden><p id="review" aria-live="polite"></p></section>
     </div>
@@ -197,6 +207,7 @@
     <label>Daily focus goal (minutes) <input type="number" id="fGoal" min="15" max="720" step="15" value="180"></label>
     <label>What you're working towards <input id="fGoals" placeholder="e.g. Land an ML internship, finish DSA sheet"></label>
     <label>Break interests <input id="fInt" placeholder="e.g. AI agents, startups, philosophy, fitness"></label>
+    <div class="acts"><button type="button" class="btn" id="btnKey">YouTube search</button></div>
     <h3>Reminders</h3>
     <label class="chk"><input type="checkbox" id="rWake" checked> Wake-up nudge at my wake time</label>
     <label class="chk"><input type="checkbox" id="rWind" checked> Wind-down 45 min before bedtime</label>
@@ -207,8 +218,8 @@
       <select id="pModel"></select></label>
     <label>What the coach can see
       <select id="pCoach"><option value="full">My tasks, habits, notes and stats</option><option value="totals">Only totals: no task names or notes</option><option value="off">Turn the coach off</option></select></label>
-    <label>Read-aloud voice
-      <select id="pVoiceName"></select></label>
+    <label id="voiceRow">Read-aloud voice
+      <select id="pVoice"><option value="af_heart">Heart</option><option value="af_bella">Bella</option><option value="bf_emma">Emma, British</option><option value="am_michael">Michael</option></select></label>
     <div id="missing" hidden><h3>Still to set up</h3><div class="priv" id="missingList"></div></div>
     <h3>Your data</h3>
     <div class="acts">
@@ -229,12 +240,23 @@
 </dialog>
 
 
+<dialog id="keyDlg" aria-labelledby="keyTitle">
+  <form id="keyForm">
+    <h2 id="keyTitle">Search all of YouTube</h2>
+    <p>Google gives you 100 searches a day for free, with a key of your own. It stays on this laptop.</p>
+    <ol class="steps"><li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a>, sign in with Google, create a project if it asks for one, and press <b>Enable</b>.</li><li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a> and choose <b>Create credentials</b>, then <b>API key</b>.</li><li>Copy the key and paste it here.</li></ol>
+    <label>Your key <input id="keyIn" autocomplete="off" spellcheck="false"></label>
+    <p class="small" id="keyMsg" role="status"></p>
+    <div class="acts end"><button type="button" class="btn" id="keyDrop" hidden>Remove key</button><button type="button" class="btn" id="keyClose">Cancel</button><button class="btn main" type="submit">Save</button></div>
+  </form>
+</dialog>
+
 <dialog id="play" aria-labelledby="playTitle">
   <div class="playhead"><h2 id="playTitle"></h2><span class="chip" id="playTime" hidden></span></div>
   <p id="playMsg" aria-live="polite"></p>
   <div class="prog" id="playProg"><i></i></div>
   <div class="board" id="stage" tabindex="0" autofocus></div>
-  <div class="playbar"><button type="button" class="btn" id="playClose">Close</button><button type="button" class="btn main" id="playMain"></button></div>
+  <div class="playbar"><button type="button" class="btn" id="playSound"><svg class="i" aria-hidden="true"><use href="#i-note"/></svg><span></span></button><button type="button" class="btn" id="playClose">Close</button><button type="button" class="btn main" id="playMain"></button></div>
 </dialog>
 
 
@@ -243,7 +265,7 @@
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M6 4.500h12A2.500 2.500 0 0 1 20.500 7v7a2.500 2.500 0 0 1-2.500 2.500h-6.500L7 20v-3.500H6A2.500 2.500 0 0 1 3.500 14V7A2.500 2.500 0 0 1 6 4.500zM8 9h8M8 12.200h5"/></symbol>
 <symbol id="i-list" viewBox="0 0 24 24"><path d="M11 6.500h9M11 12h9M11 17.500h9M4 6.500l1.500 1.500L8.300 5M4 12l1.500 1.500 2.800-3M4 17.500L5.500 19l2.800-3"/></symbol><symbol id="i-loop" viewBox="0 0 24 24"><path d="M4.500 11a7.500 7.500 0 0 1 13.200-4L19.500 9M19.500 4.500V9H15M19.500 13a7.500 7.500 0 0 1-13.200 4L4.500 15M4.500 19.500V15H9"/></symbol>
 <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.500V6.500l10-2v11"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></symbol><symbol id="i-cam" viewBox="0 0 24 24"><path d="M5.500 6.500h8A2.500 2.500 0 0 1 16 9v6a2.500 2.500 0 0 1-2.500 2.500h-8A2.500 2.500 0 0 1 3 15V9a2.500 2.500 0 0 1 2.500-2.500zM16 11l5-3v8l-5-3"/></symbol>
-<symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9.500 7V5.500a2 2 0 1 1 4 0V7H17v3.500h1.300a2 2 0 1 1 0 4H17V19H6v-4.500h1.300a2 2 0 1 0 0-4H6V7z"/></symbol><symbol id="i-pad" viewBox="0 0 24 24"><path d="M7.500 7.500h9a4.500 4.500 0 0 1 4.300 5.700l-.9 3.300a2.200 2.200 0 0 1-3.900.7L14.300 15H9.700L8 17.200a2.200 2.200 0 0 1-3.900-.7l-.9-3.300a4.500 4.500 0 0 1 4.300-5.700zM8.200 9.800v3M6.700 11.300h3M15.300 11.300h2"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></symbol><symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M9.500 7V5.500a2 2 0 1 1 4 0V7H17v3.500h1.300a2 2 0 1 1 0 4H17V19H6v-4.500h1.300a2 2 0 1 0 0-4H6V7z"/></symbol><symbol id="i-pad" viewBox="0 0 24 24"><path d="M7.500 7.500h9a4.500 4.500 0 0 1 4.300 5.700l-.9 3.300a2.200 2.200 0 0 1-3.900.7L14.300 15H9.700L8 17.200a2.200 2.200 0 0 1-3.900-.7l-.9-3.300a4.500 4.500 0 0 1 4.300-5.700zM8.200 9.800v3M6.700 11.300h3M15.300 11.300h2"/></symbol>
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 4c.8 4.600 3.300 7.100 8 8-4.700.9-7.200 3.400-8 8-.8-4.600-3.300-7.100-8-8 4.700-.9 7.200-3.400 8-8z"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M10.200 8.700v6.600l5.300-3.300z"/></symbol>
 <symbol id="i-cup" viewBox="0 0 24 24"><path d="M8 4.500h8v5a4 4 0 0 1-8 0zM8 6H4.500c0 3 1.200 4.500 3.800 4.800M16 6h3.500c0 3-1.200 4.500-3.800 4.800M12 13.500v3.200M8.500 19.500h7l-1-2.800h-5z"/></symbol>
 <symbol id="i-lotus" viewBox="0 0 24 24"><path d="M12 19c-4-2.500-4-9 0-14 4 5 4 11.500 0 14zM12 19c-5 1-9-2-9.500-7 2.500-.5 4.500.3 6 1.700M12 19c5 1 9-2 9.500-7-2.500-.5-4.500.3-6 1.700"/></symbol>

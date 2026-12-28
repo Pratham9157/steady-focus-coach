@@ -3,6 +3,9 @@ import {GAMES,warmUp} from './games.js';
 import {Lake} from './scene.js';
 import {QUOTES,praise} from './words.js';
 import {SOUNDS,soundscape} from './sounds.js';
+import {gameSounds} from './taps.js';
+import {split,pen,reader} from './answer.js';
+import {TOPICS,suggest,play,find,fitting,SONGS} from './watch.js';
 import {SHOW_NAMES,hitsOf,prepare,playMusic,stopMusic} from './cheer.js';
 {
 const $=id=>document.getElementById(id);
@@ -36,7 +39,7 @@ for(const s of panels){
 const title=(id,t)=>{const h=$('t-'+id);if(h.textContent!==t)h.textContent=t};
 
 /* ---------- storage: one JSON file on this PC, through the local server ---------- */
-const LOCAL_DEF={coach:'full',model:'',voiceName:'',rWake:true,rWind:true,rBed:true,rStretch:true,look:'afterglow',vic:70,seen:[],said:[],noTip:false}; // noTip: no more hints about the AI coach. look: colours. vic: volume of the victory music. seen, said: shows and quotes you already had in this round
+const LOCAL_DEF={coach:'full',model:'',voice:'af_heart',rWake:true,rWind:true,rBed:true,rStretch:true,look:'afterglow',vic:70,seen:[],said:[],vids:[],vGone:[],vidVol:100,taps:true,noTip:false}; // taps: the sounds of the games. vids: videos in the order in which they were offered. vGone: those YouTube no longer plays. noTip: no more hints about the AI coach. look: colours. vic: volume of the victory music. seen, said: shows and quotes you already had in this round
 let priv={...LOCAL_DEF};
 let puzzles=PUZZLES.map(p=>({...p})),best={}; // your puzzle list, and your best game scores
 let loaded=false,saveT=0,saving=false,again=false,seenBadges=null;
@@ -148,7 +151,7 @@ try{timer=JSON.parse(localStorage.getItem('steady.timer')||'null')}catch(e){}
 const keepTimer=()=>{try{localStorage.setItem('steady.timer',JSON.stringify(timer))}catch(e){}};
 function startTimer(kind,min,task,next){
   try{actx=actx||new AudioContext();actx.resume()}catch(e){}
-  timer={kind,len:min*60,start:Date.now(),task:task||'',...(next?{next,easy:true}:{})};keepTimer();endShow(true);if(kind==='focus'){tip('');tidy()}paint();
+  timer={kind,len:min*60,start:Date.now(),task:task||'',...(next?{next,easy:true}:{})};keepTimer();endShow(true);if(kind==='focus'){closeFilm();tip('');tidy()}paint();
   if(kind==='focus'){scrollTo(0,0);setTimeout(tuneUp,1500)}
 }
 // get the orchestra ready early, so that the music starts with the last second
@@ -174,8 +177,8 @@ function endTimer(completed){
     if(!completed)coachTip(4200);
   }else{
     if(GAMES[playing])$('play').close();
-    chime();if(document.hidden)notify('Break over','Back to focus.');
-    toast('Break over.');render();if(view==='break')location.hash='today';
+    if(!film?.p?.on)chime();if(document.hidden)notify('Break over','Back to focus.');
+    toast('Break over.');render();if(view==='break'&&!film)location.hash='today'; // a video may finish
   }
 }
 // digits that roll to their next value. A screen reader gets the plain text
@@ -188,8 +191,9 @@ function paint(){
   const inFocus=!!timer&&timer.kind==='focus',inBreak=!!timer&&!inFocus,left=timer?Math.max(0,timer.len-(Date.now()-timer.start)/1000):0;
   document.body.classList.toggle('zen',inFocus&&view==='today');Lake.state.warm=inFocus?1:0;
   $('easyRow').hidden=$('scrub').hidden=!!timer;$('runRow').hidden=$('bar').hidden=!timer;$('word').hidden=!inBreak;$('btnBack').hidden=!inBreak;renderCur();
-  for(const b of $('games').children)b.disabled=inFocus;
-  $('gameNote').hidden=!inFocus;
+  for(const b of [...$('games').children,...$('shelf').children,...$('vForm').elements])b.disabled=inFocus;
+  $('gameNote').hidden=$('vNote').hidden=!inFocus;
+  if(film)$('filmLeft').textContent=inBreak?`Break: ${mmss(left)} left`:'Break over';
   for(const b of $('blen').querySelectorAll('[data-b]'))b.setAttribute('aria-pressed',String(inBreak&&timer.len===b.dataset.b*60));
   $('breakState').textContent=inBreak?'On a break':inFocus?'A break ends your session':'How long?';
   roll($('btime'),mmss(inBreak?left:300));
@@ -373,25 +377,29 @@ function context(){
   const t=day(),ks=Object.keys(days).sort().slice(-7);
   const full=priv.coach==='full',hbs=profile.habits||[];
   const lines=ks.map(k=>{const d=days[k],p=d.presence;return `${k}: focus ${focusMin(d)}m, tasks ${tasksDone(d)}/${d.tasks.length}, habits ${hbs.filter(h=>d.hb&&d.hb[h.id]).length}/${hbs.length}, woke ${d.wake?hm(d.wake):'not logged'}, slept ${d.sleep?hm(d.sleep):'not logged'}, mood ${d.mood||'-'}/5, energy ${d.energy||'-'}/5`+(p?`, during focus: facing work ${Math.round(p.focused/60)}m, looking away ${Math.round((p.looking||0)/60)}m, on phone ${Math.round((p.phone||0)/60)}m, sleepy ${Math.round((p.drowsy||0)/60)}m, away ${Math.round((p.away||0)/60)}m`:'')+(full&&d.note?`, note: "${d.note}"`:'')});
-  return `Now: ${new Date().toLocaleString()}
+  // what changes from minute to minute comes last: the AI remembers what it has read up to the first change, so it can answer sooner
+  return `Last 7 days:
+${lines.join('\n')||'no history yet'}
 Targets: wake ${profile.wake}, bed ${profile.sleep}, focus goal ${profile.goal} min/day.`+(full?` Goals: ${profile.goals||'not set'}. Habits: ${hbs.map(h=>h.n).join(', ')||'none'}.`:'')+`
 Streak ${streak()} days, level ${level(totalXp())}.
 Today's tasks: `+(full?(t.tasks.map(x=>(x.done?'[x] ':'[ ] ')+x.t).join('; ')||'none'):`${tasksDone(t)} of ${t.tasks.length} done (names kept private)`)+`.
 Timer: ${timer?timer.kind+' session running':'idle'}.
-Last 7 days:
-${lines.join('\n')||'no history yet'}`;
+Now: ${new Date().toLocaleString()}`;
 }
-const COACH=`You are Steady, a personal focus and life coach inside a productivity app. The user is a learner trying to stop wasting days, fix a late sleep schedule, and stay consistent. Be warm, direct and brief (under 120 words unless asked for a plan). Use their data below; notice patterns; celebrate real wins specifically; never shame. Give one concrete next action. Plain text, no markdown, no headings.
+const COACH=`You are Steady, a personal focus and life coach inside a productivity app. The user is a learner trying to stop wasting days, fix a late sleep schedule, and stay consistent. Be warm, direct and brief (under 120 words unless asked for a plan). Use their data below; notice patterns; celebrate real wins specifically; never shame. Give one concrete next action. Plain text, no markdown, no headings. Always begin with one short sentence of three to eight words.
 To add tasks to the user's list for today, write each one on its own line starting exactly with "ADD TASK:" (for example "ADD TASK: Revise chapter 4 for 45 minutes"). Only add tasks when the user asks you to plan or agrees to it.
 When planning a day: do not ask questions, just plan from their data. Add 3 to 5 tasks. Each task is under 10 words, concrete and finishable in one 25 to 90 minute focus session (for example "ADD TASK: Solve 3 DSA array problems"). Do not put clock times or wake-up or sleep in tasks; Steady tracks those. Build on their goals and any unfinished tasks. Keep the message before the tasks to two sentences.`;
-const visible=t=>String(t).replace(/^\s*ADD TASK:.*$/gim,'').replace(/\n{3,}/g,'\n\n').trim();
-function bubble(role,text){const b=document.createElement('p');if(role==='user')b.className='me';b.textContent=text;$('log').append(b);$('log').scrollTop=1e9;return b}
-function drawChat(){$('log').replaceChildren();if(!chat.length)bubble('assistant','What do you want to get done today?');chat.forEach(m=>bubble(m.role,m.role==='assistant'?visible(m.content):m.content))}
+const brief=(more='')=>({role:'system',content:COACH+'\n\nUser data:\n'+context()+more});
+function bubble(role,text){const b=document.createElement(role==='user'?'p':'div'),l=$('log');b.className=role==='user'?'me':'it';if(role==='user')b.textContent=text;else b.write=pen(b);$('log').append(b);if(text&&b.write)b.write(text);l.scrollTop=1e9;return b}
+function drawChat(){$('log').replaceChildren();if(!chat.length)bubble('assistant','What do you want to get done today?');chat.forEach(m=>bubble(m.role,m.content))}
+/* The AI needs a few seconds to wake up and read your data. It does that when you open the Coach page, so that the first words come at once */
+let warmed=0;
+function warmCoach(){if(!coachReady||!loaded||priv.coach==='off'||Date.now()-warmed<6e5)return;warmed=Date.now();llm([brief()],null,{only:1}).catch(()=>{warmed=0})}
 async function llm(messages,onText,opts={}){
   const model=priv.model&&(status.models||[]).includes(priv.model)?priv.model:(status.models||[])[0];
   if(!model)throw new Error('nomodel');
   const r=await fetch('/ollama/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({model,messages,stream:true,keep_alive:'15m',options:{temperature:opts.temperature??.7,num_ctx:4096},...(opts.format?{format:opts.format}:{})})});
+    body:JSON.stringify({model,messages,stream:true,keep_alive:'15m',options:{temperature:.7,num_ctx:4096,...(opts.only?{num_predict:opts.only}:{})}})});
   if(!r.ok||!r.body)throw new Error('http');
   const rd=r.body.getReader(),dec=new TextDecoder();let buf='',text='';
   for(;;){
@@ -421,33 +429,29 @@ function offlineReply(q){
   if(/start|procrast|stuck|can't/i.test(q))return `Try the 2-minute rule: open ${open[0]?'"'+open[0].t+'"':'your most important task'} and do only the first tiny step, like opening the file or writing one line. Set a 25-minute session and give yourself permission to stop after 2 minutes. You usually won't.`;
   return `I'm the built-in offline coach. I can plan your day, help you get started, review your day or fix your sleep: tap one of the buttons. For full conversations, set up the local AI: Settings shows how.`;
 }
-async function ask(q){
+// what the question needs is said again right at the end, where a small AI model minds it best
+const LIST='\nThe user wants tasks now. After one or two sentences, write 3 to 5 lines that each start with "ADD TASK:".',TALK='\nThe user wants advice this time, not a list: do not add any tasks.';
+async function ask(q,more=/\b(plan|tasks?|to-?dos?)\b/i.test(q)?LIST:''){
   q=q.trim();if(!q||priv.coach==='off')return;
   chat.push({role:'user',content:q});bubble('user',q);save();
-  const out=bubble('assistant','Thinking…');busy(true);
-  if(!coachReady){const a=offlineReply(q);out.textContent=a;chat.push({role:'assistant',content:a});save();speak(a);busy(false);return}
+  hushCoach();const voice=speakOn?readOut():null,out=bubble('assistant'),log=$('log');out.classList.add('wide');out.write('',true);busy(true);
+  if(!coachReady){const a=offlineReply(q);out.write(a);chat.push({role:'assistant',content:a});save();voice?.feed(a,true);busy(false);return}
   try{
-    const text=await llm([{role:'system',content:COACH+'\n\nUser data:\n'+context()},...chat.slice(-12)],t=>{out.textContent=visible(t)||'Thinking…';$('log').scrollTop=1e9});
-    const adds=[...text.matchAll(/^\s*ADD TASK:\s*(.+)$/gim)].map(m=>m[1].trim()).filter(Boolean).slice(0,8);
-    adds.forEach(t=>day().tasks.push({id:uid(),t:t.slice(0,140),done:false}));
-    let shown=visible(text);
-    if(adds.length){shown+=(shown?'\n\n':'')+'Added to today: '+adds.join('; ');save();render()}
-    out.textContent=shown;chat.push({role:'assistant',content:text});save();speak(shown);if(adds.length&&view==='coach')Lake.fly(mid(out),mid($('dock').querySelector('[data-panel=tasks]')),()=>chime(true),{n:220,spread:14});
-  }catch(e){out.textContent=e.message==='nomodel'?'No AI model is installed yet. Settings shows how to add one.':'I couldn\'t reach the local AI. Make sure Ollama is running (it starts from the Start menu).';chat.pop()}
+    const text=await llm([brief(more),...chat.slice(-12)],t=>{const low=log.scrollHeight-log.scrollTop-log.clientHeight<40;out.write(t,true);voice?.feed(t);if(low)log.scrollTop=1e9}); // it follows the text, unless you scrolled up to read
+    const {tasks}=split(text),had=day().tasks.map(t=>t.t.toLowerCase());out.write(text);log.scrollTop=1e9;
+    tasks.filter(t=>!had.includes(t.toLowerCase())).forEach(t=>day().tasks.push({id:uid(),t,done:false}));if(tasks.length)render();
+    chat.push({role:'assistant',content:text});save();voice?.feed(text,true);if(tasks.length&&view==='coach')Lake.fly(mid(out),mid($('dock').querySelector('[data-panel=tasks]')),()=>chime(true),{n:220,spread:14});
+  }catch(e){hushCoach();out.write(e.message==='nomodel'?'No AI model is installed yet. Settings shows how to add one.':'I couldn\'t reach the local AI. Make sure Ollama is running (it starts from the Start menu).');chat.pop()}
   busy(false);
 }
 function busy(on){$('btnSend').disabled=on;$('askbox').classList.toggle('busy',on);Lake.state.talk=on?1:0}
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();const q=$('chatIn').value;$('chatIn').value='';snap();ask(q)});
 $('chatIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});
-$('asks').addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(b){location.hash='coach';ask(b.dataset.q)}});
-// read aloud with Windows' own voices (local only, never online voices)
-const localVoices=()=>(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>v.localService);
-$('btnRead').addEventListener('click',()=>{speakOn=!speakOn;$('btnRead').setAttribute('aria-pressed',String(speakOn));if(!speakOn&&window.speechSynthesis)speechSynthesis.cancel()});
-function speak(t){
-  if(!speakOn||!t||!window.speechSynthesis)return;
-  const vs=localVoices(),v=vs.find(x=>x.name===priv.voiceName)||vs.find(x=>/^en/i.test(x.lang));if(!v)return;
-  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(t).slice(0,1500));u.voice=v;u.rate=1;speechSynthesis.speak(u);
-}
+$('asks').addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(b){location.hash='coach';ask(b.dataset.q,/^Plan/.test(b.dataset.q)?LIST:TALK)}});
+// read aloud (answer.js) with a voice made on this PC. The sounds of the lake step back meanwhile
+let aloud=null;
+const hushCoach=()=>{aloud?.stop();aloud=null},readOut=(v=priv.voice)=>{hushCoach();return aloud=reader(v,on=>duck(on,.3))};
+$('btnRead').addEventListener('click',()=>{speakOn=!speakOn;$('btnRead').setAttribute('aria-pressed',String(speakOn));if(speakOn)fetch('/api/say',{method:'POST',body:'{}'}).catch(()=>{});else hushCoach()}); // the empty question wakes the voice up
 // speak to the coach: recorded and transcribed by Whisper on this PC
 let rec=null;
 $('btnMic').addEventListener('click',async()=>{
@@ -456,6 +460,7 @@ $('btnMic').addEventListener('click',async()=>{
     try{const text=await r.stop();if(text){$('chatIn').value=($('chatIn').value+' '+text).trim();snap();$('chatIn').focus()}$('micNote').textContent=text?'':'I didn\'t catch anything. Try again a little closer to the microphone.'}
     catch(e){$('micNote').textContent='Voice typing failed: '+(e.message||e)}
     b.disabled=false;return}
+  hushCoach();
   try{
     const V=await import('./voice.js');
     rec=await V.startRecording(60000);b.setAttribute('aria-pressed','true');$('micNote').textContent='Listening. Press the microphone again when you\'re done.';
@@ -464,29 +469,12 @@ $('btnMic').addEventListener('click',async()=>{
 });
 
 /* ---------- break ---------- */
-const CATS=[
- {h:'Tech and AI, explained well',l:[
-  ['3Blue1Brown','Visual intuition for neural nets and maths','https://www.youtube.com/@3blue1brown'],
-  ['Andrej Karpathy','Build GPT from scratch, LLMs for everyone','https://www.youtube.com/@AndrejKarpathy'],
-  ['Two Minute Papers','The latest AI research in short bites','https://www.youtube.com/@TwoMinutePapers'],
-  ['Fireship','Fast, fun dev and tech news','https://www.youtube.com/@Fireship']]},
- {h:'Podcasts that build character',l:[
-  ['Huberman Lab','Sleep, focus and habits, backed by science','https://www.youtube.com/@hubermanlab'],
-  ['Lex Fridman Podcast','Long talks with scientists and builders','https://www.youtube.com/@lexfridman'],
-  ['Dwarkesh Podcast','Deep interviews on AI and history','https://www.youtube.com/@DwarkeshPatel'],
-  ['The Knowledge Project','Mental models and decision-making','https://fs.blog/knowledge-project-podcast/']]},
- {h:'Ideas that widen your view',l:[
-  ['Veritasium','Science stories that surprise you','https://www.youtube.com/@veritasium'],
-  ['Kurzgesagt','Big questions in beautiful animation','https://www.youtube.com/@kurzgesagt'],
-  ['Talks on discipline and habits','A search for short talks','https://www.youtube.com/results?search_query=ted+talk+discipline+habits'],
-  ['Stoicism in 10 minutes','A search for short explainers','https://www.youtube.com/results?search_query=stoicism+explained+10+minutes']]}
-];
-$('cats').innerHTML=CATS.map(c=>`<details class="cat"><summary>${esc(c.h)}</summary><ul>${c.l.map(([t,s,u])=>`<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}<small>${esc(s)}</small></a></li>`).join('')}</ul></details>`).join('');
 function startBreak(min){
   const already=timer&&timer.kind==='break';
   if(timer&&!already)endTimer(false);
   startTimer('break',min);
   if(!already)nextPuzzle(); // changing the length of a break keeps its puzzle
+  const len=min<8?'5':min<16?'10':'20';if($('vLen').value!==len){$('vLen').value=len;offered=[];if(shown.break.includes('videos'))offer()}
   renderPuzzles();
 }
 document.querySelectorAll('[data-b]').forEach(b=>b.addEventListener('click',()=>startBreak(+b.dataset.b)));
@@ -559,7 +547,8 @@ $('pzForm').addEventListener('submit',e=>{
 $('pzRestore').addEventListener('click',()=>{const back=PUZZLES.filter(x=>!puzzles.some(y=>y.id===x.id));puzzles.push(...back.map(p=>({...p})));save();renderPuzzles();$('pzMsg').textContent=`Brought back ${back.length} ${back.length===1?'puzzle':'puzzles'}.`});
 
 /* ---------- warm-up and break games (games.js) ---------- */
-let playing='',stopPlay=null; // 'warm' or a key of GAMES
+let playing='',stopPlay=null,taps=null; // playing: 'warm' or a key of GAMES. taps: their sounds (taps.js)
+const tap=(what,n)=>{if(priv.taps&&taps)taps.play(what,n)},paintTaps=()=>$('playSound').lastElementChild.textContent=priv.taps?'Sound on':'Sound off';
 const say=t=>$('playMsg').textContent=t,keep=(kind,r)=>{const old=best[kind],top=!old||GAMES[kind].better(r,old);if(top){best[kind]=r;save();renderScores()}return top};
 $('games').innerHTML=Object.entries(GAMES).map(([k,g])=>`<button type="button" class="habit" data-game="${k}">${ic(g.pic)}<span class="t">${g.title}</span><small></small></button>`).join('');
 function haltPlay(){if(stopPlay)stopPlay();stopPlay=null}
@@ -568,12 +557,13 @@ function openPlay(kind,title){
   haltPlay();playing=kind;$('playTitle').textContent=title;
   const warm=kind==='warm';$('playProg').hidden=!warm;$('playTime').hidden=warm;
   $('playMain').textContent=warm?'Skip to focus':'Play again';$('playMain').hidden=!warm;
+  try{actx=actx||new AudioContext();actx.resume();taps=taps||gameSounds(actx);taps.loud()}catch(e){console.error(e)}paintTaps();
   if(!$('play').open)$('play').showModal();
 }
 function runGame(kind){
   const g=GAMES[kind];openPlay(kind,g.title);
-  stopPlay=g.start($('stage'),{say,keep:r=>keep(kind,r),done:r=>{
-    const old=best[kind],isBest=keep(kind,r);
+  stopPlay=g.start($('stage'),{say,play:tap,keep:r=>keep(kind,r),done:r=>{
+    const old=best[kind],isBest=keep(kind,r);tap(old&&isBest?'best':g.ends?'over':'win');
     say(`${g.text(r)}. ${!old?'That\'s your first score to beat.':isBest?'A new best!':'Your best is '+g.text(old)+'.'}`);
     $('playMain').hidden=false;$('playMain').focus();
   }});
@@ -581,33 +571,73 @@ function runGame(kind){
 function focusNow(msg){$('play').close();if(timer&&timer.kind==='focus')endTimer(false);startTimer('focus',lenMin,cur);toast(msg)}
 $('btnWarm').addEventListener('click',()=>{
   openPlay('warm','Warm up');$('stage').focus();
-  stopPlay=warmUp($('stage'),{say,progress:f=>$('playProg').firstElementChild.style.width=f*100+'%',
+  stopPlay=warmUp($('stage'),{say,play:tap,progress:f=>$('playProg').firstElementChild.style.width=f*100+'%',
     done:r=>focusNow(`${r.hits} of ${r.golds} gold circles. Your ${lenMin} minutes start now.`)});
 });
 $('games').addEventListener('click',e=>{const b=e.target.closest('button[data-game]');if(!b)return;if(!timer)startBreak(5);runGame(b.dataset.game)});
 $('playMain').addEventListener('click',()=>playing==='warm'?focusNow(`Your ${lenMin} minutes start now.`):runGame(playing));
-$('playClose').addEventListener('click',()=>$('play').close());
-$('play').addEventListener('close',()=>{if(!$('play').open){haltPlay();playing='';$('stage').replaceChildren()}}); // also runs on Esc
+$('playClose').addEventListener('click',()=>$('play').close());$('playSound').addEventListener('click',()=>{priv.taps=!priv.taps;paintTaps();save();if(priv.taps){taps?.loud();tap('step',5)}else taps?.quiet()});
+$('play').addEventListener('close',()=>{if(!$('play').open){haltPlay();taps?.quiet();playing='';$('stage').replaceChildren()}}); // also runs on Esc
 // the lotus opens and closes with four counts of four seconds
 setInterval(()=>{if(view!=='break'||document.hidden)return;const k=Math.floor(Date.now()/4000%4),w=['Breathe in','Hold','Breathe out','Hold'][k];Lake.state.breath=k<2?1:0;if($('btext').textContent!==w)$('btext').textContent=w},100);
-$('btnFresh').addEventListener('click',async()=>{
-  const list=$('freshList');$('btnFresh').disabled=true;
-  const yt=q=>'https://www.youtube.com/results?search_query='+encodeURIComponent(q);
-  const show=items=>list.innerHTML=items.map(it=>`<li><a href="${esc(yt(it.query))}" target="_blank" rel="noopener">${esc(it.topic)}</a><time>${esc(it.why||'')}</time></li>`).join('');
-  if(!coachReady){
-    const pool=(profile.interests||DEF.interests).split(',').map(s=>s.trim()).filter(Boolean);
-    show(pool.slice(0,4).map(t=>({topic:t+': a '+$('freshLen').value+'-minute explainer',query:t+' explained '+($('freshLen').value>30?'podcast':'in 10 minutes'),why:''})));
-    $('btnFresh').disabled=false;return;
+
+/* ---------- videos: picked for the length of your break (watch.js), and played right here ---------- */
+let film=null,offered=[],news=[],hits=null; // film: what is on the screen, {v,p}. p is the player, or null once the video is over. news: new videos (tube.mjs). hits: what a search found, {list,at}
+const clock=s=>Math.floor(s/60)+':'+pad(Math.round(s)%60);
+$('vTopic').insertAdjacentHTML('beforeend',Object.entries(TOPICS).map(([k,t])=>`<option value="${k}">${t}</option>`).join(''));
+const ago=t=>{const d=Math.round((Date.now()-t)/864e5),f=new Intl.RelativeTimeFormat('en',{numeric:'auto'});return d<14?f.format(-d,'day'):d<60?f.format(-Math.round(d/7),'week'):d<700?f.format(-Math.round(d/30.4),'month'):f.format(-Math.round(d/365),'year')};
+const getNews=async()=>{try{news=await(await fetch('/api/new')).json()}catch(e){}};
+function offer(){
+  if(hits){const l=fitting(hits.list,+$('vLen').value,priv.vGone);if(hits.at>=l.length)hits.at=0;offered=l.slice(hits.at,hits.at+4);$('vNext').hidden=l.length<5}
+  else{
+    offered=suggest({topic:$('vTopic').value,min:+$('vLen').value,interests:profile.interests,had:priv.vids,gone:priv.vGone,news});$('vNext').hidden=false;
+    const ids=offered.map(v=>v.id);priv.vids=[...priv.vids.filter(id=>!ids.includes(id)),...ids].slice(-900);save();
   }
-  list.innerHTML='<li>Thinking of ideas…</li>';
-  try{
-    const txt=await llm([{role:'user',content:`Suggest exactly 4 different things to watch or listen to on a break of about ${$('freshLen').value} minutes, for someone interested in: ${profile.interests}. Mix tech or AI learning with character, mindset or wellbeing. Reply with JSON only: {"items":[{"topic":"short title","query":"a YouTube search query","why":"one short line"}, ... 4 items]}`}],null,{format:'json',temperature:.8});
-    let items=[];try{items=JSON.parse(txt).items||[]}catch(e){}
-    items=items.filter(x=>x&&x.topic&&x.query).slice(0,5);
-    if(items.length)show(items);else list.innerHTML='<li>No ideas this time. Try again.</li>';
-  }catch(e){list.innerHTML='<li>No ideas right now. Try again later.</li>'}
-  $('btnFresh').disabled=false;
+  $('shelf').innerHTML=offered.map(v=>`<button type="button" class="tape" data-v="${v.id}"><span><img src="/thumb/${v.id}" alt="">${v.at?`<em>${ago(v.at)}</em>`:''}<i>${clock(v.secs)}</i></span><b>${esc(v.title)}</b><small>${esc(v.by)}</small></button>`).join('');paint();
+}
+$('shelf').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true); // no internet: the card keeps its colours
+$('vNext').addEventListener('click',()=>{if(hits)hits.at+=4;offer()});for(const id of ['vTopic','vLen'])$(id).addEventListener('change',()=>{if(hits)hits.at=0;offer()});
+/* the search box. With a key it asks YouTube, without one it looks through Steady's own videos and the new ones. Music is never offered */
+const OFF={key:['YouTube doesn’t accept your key any more.','Change the key'],off:['Your key is not switched on for YouTube Data API v3.','See the steps'],limit:['Your 100 searches for today are used up, so these are Steady’s own.'],net:['YouTube can’t be reached right now, so these are Steady’s own.']};
+function found(text='',ask=''){$('vSay').textContent=text;$('vSay').hidden=!text;$('vKey').textContent=ask;$('vKey').hidden=!ask;$('vTopic').hidden=!!hits}
+async function look(){
+  const q=$('vFind').value.trim();if(!q){hits=null;found();offer();return}
+  const mine=hits={list:[],at:0},own=find(q,news);found('Searching…');let r={error:'none'};
+  if(status.tube)try{r=await(await fetch('/api/search',{method:'POST',body:JSON.stringify({q})})).json()}catch(e){r={error:'net'}}
+  if(hits!==mine)return;hits.list=r.error?own:r.list;
+  if(r.music||r.error&&!own.length&&SONGS.test(q))found('Music can’t be played here because of copyright. Piano and guitar are under Sounds.');
+  else if(r.error==='none')found(own.length?'From Steady’s own videos.':'Steady’s own videos have nothing on that.','Search all of YouTube');
+  else if(r.error)found(...OFF[r.error]);
+  else found(r.list.length?'':'Nothing found.');
+  offer();
+}
+$('vForm').addEventListener('submit',e=>{e.preventDefault();look()});$('vFind').addEventListener('input',e=>{if(!e.target.value&&hits)look()});
+function askKey(){$('keyIn').value='';$('keyMsg').textContent='';$('keyDrop').hidden=!status.tube;$('keyDlg').showModal()}
+const sendKey=async key=>{try{return(await(await fetch('/api/key',{method:'PUT',body:JSON.stringify({key})})).json()).error}catch(e){return'net'}};
+for(const id of ['vKey','btnKey'])$(id).addEventListener('click',askKey);$('keyClose').addEventListener('click',()=>$('keyDlg').close());
+$('keyDrop').addEventListener('click',async()=>{if(await sendKey(''))return;status.tube=false;$('keyDlg').close();toast('The key is removed.')});
+$('keyForm').addEventListener('submit',async e=>{
+  e.preventDefault();const key=$('keyIn').value.trim();if(!key)return;$('keyMsg').textContent='Trying it out…';const why=await sendKey(key);
+  $('keyMsg').textContent={key:'Google doesn’t know this key. Copy it once more, all of it.',off:'The key is right, but step 1 is missing: press Enable for YouTube Data API v3. It can take a few minutes to work.',net:'Google can’t be reached right now.'}[why]||'';
+  if(why&&why!=='limit')return;status.tube=true;$('keyDlg').close();toast('You can search all of YouTube now.');if(hits)look();
 });
+$('shelf').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)showFilm(offered.find(v=>v.id===b.dataset.v))});
+function showFilm(v){
+  const left=timer?timer.len-(Date.now()-timer.start)/1000:0;
+  if(!timer)startBreak(Math.ceil((v.secs+30)/60));else if(left<v.secs+15){timer.len+=Math.ceil(v.secs+15-left);keepTimer()} // the break lasts as long as the video
+  film?.p?.stop();if(shown.break.length)tidy();$('after').hidden=true;$('filmName').textContent=v.title;$('filmBy').textContent=v.by;$('cinema').style.setProperty('--pic',`url(/thumb/${v.id})`);
+  film={v,p:play($('film'),v,{loud:priv.vidVol,playing:on=>duck(on,0),ended:()=>filmOver('Ready for the next session?'),failed:why=>{if(why==='gone')priv.vGone=[...priv.vGone,v.id];filmOver(why==='gone'?'This video can’t be played any more.':'YouTube can’t be reached right now.')}})};
+  offered=[];screenOn();$('film').firstChild.focus(); // asking for something else brings four new ones
+}
+function filmOver(text){
+  duck(false);priv.vidVol=film.p.level;film.p=null;save();
+  $('afterTop').textContent=text;$('afterSub').textContent=cur;$('afterGo').textContent=`Start ${lenMin} minutes`;$('after').hidden=false;if(view==='break')$('afterGo').focus({preventScroll:true});
+}
+function screenOn(){const on=!!film&&view==='break';$('cinema').hidden=!on;document.body.classList.toggle('watching',on);const p=film?.p;if(p&&p.on&&!on){p.pause();film.rest=true}else if(p&&on&&film.rest){p.go();film.rest=false}room();paint()} // it waits while you look at another page
+function closeFilm(){if(!film)return;if(film.p){priv.vidVol=film.p.level;save();film.p.stop();duck(false)}film=null;screenOn()}
+$('filmClose').addEventListener('click',()=>{closeFilm();document.querySelector('.tabs [data-panel=videos]').focus({preventScroll:true})});
+$('afterMore').addEventListener('click',()=>panel('videos',true));
+$('afterGo').addEventListener('click',()=>{closeFilm();if(timer)endTimer(false);location.hash='today';go('today');focusNow(`Your ${lenMin} minutes start now.`)});
 
 /* ---------- weekly review ---------- */
 let reviewed=''; // what the review was written from. It is only written again when there is something new
@@ -615,23 +645,17 @@ async function writeReview(){
   const r=$('review'),now=[dayKey(),focusMin(day()),tasksDone(day()),coachReady].join();if(now===reviewed)return;reviewed=now;
   if(!coachReady){r.textContent=offlineReply('review my week');return}
   r.textContent='Writing…';
-  try{r.textContent=visible(await llm([{role:'system',content:COACH+'\n\nUser data:\n'+context()},{role:'user',content:'Write my weekly review: 3 real wins (specific), the biggest time leak you see, my sleep pattern in one line, and 3 commitments for next week. Under 180 words. Do not add tasks.'}],t=>r.textContent=visible(t)))}
+  try{r.textContent=split(await llm([brief(),{role:'user',content:'Write my weekly review: 3 real wins (specific), the biggest time leak you see, my sleep pattern in one line, and 3 commitments for next week. Under 180 words. Do not add tasks.'}],t=>r.textContent=split(t,true).say||'Writing…')).say}
   catch(e){reviewed='';r.textContent='Could not write the review right now.'}
 }
 
 /* ---------- settings ---------- */
 const REM=['rWake','rWind','rBed','rStretch'];
-function fillVoices(){
-  const vs=localVoices(),sel=$('pVoiceName');
-  sel.innerHTML=vs.length?vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name.replace(/^Microsoft /,'').replace(/ - .*$/,''))} (${esc(v.lang)})</option>`).join(''):'<option value="">No local voices found</option>';
-  if(priv.voiceName&&vs.some(v=>v.name===priv.voiceName))sel.value=priv.voiceName;
-}
-if(window.speechSynthesis)speechSynthesis.onvoiceschanged=fillVoices;
 // only what still needs doing. When everything works there is nothing to read here
 function missing(){
   const s=status,l=[];
   if(!coachReady)l.push(s.ollama?'<b>AI coach.</b> Run <code>ollama pull llama3.2:3b</code> in a terminal.':s.installed?'<b>AI coach.</b> Start Ollama from the Start menu.':'<b>AI coach.</b> Install Ollama (free, from ollama.com), then run <code>ollama pull llama3.2:3b</code> in a terminal.');
-  if(!s.vision||!s.voice)l.push(`<b>${[!s.vision&&'Camera reminders',!s.voice&&'Voice typing'].filter(Boolean).join(' and ')}.</b> Close Steady, then open Steady.bat in its folder.`);
+  if(!s.vision||!s.voice||!s.read)l.push(`<b>${[!s.vision&&'Camera reminders',!s.voice&&'Voice typing',!s.read&&'The coach\'s voice'].filter(Boolean).join(', ')}.</b> Close Steady, then open Steady.bat in its folder.`);
   return l;
 }
 const openSet=()=>{$('fWake').value=profile.wake;$('fSleep').value=profile.sleep;$('fGoal').value=profile.goal;$('fGoals').value=profile.goals;$('fInt').value=profile.interests;
@@ -639,15 +663,16 @@ const openSet=()=>{$('fWake').value=profile.wake;$('fSleep').value=profile.sleep
   $('pCoach').value=priv.coach;
   const ms=status.models||[];$('pModel').innerHTML=ms.map(m=>`<option>${esc(m)}</option>`).join('');$('modelRow').hidden=ms.length<2;
   if(ms.includes(priv.model))$('pModel').value=priv.model;
-  fillVoices();
+  $('pVoice').value=priv.voice;
   {const l=missing();$('missing').hidden=!l.length;$('missingList').innerHTML=l.map(x=>`<p>${x}</p>`).join('')}
   $('dataMsg').textContent='';$('restoreBox').hidden=true;$('dlg').showModal()};
 $('btnSettings').addEventListener('click',openSet);
-$('setCancel').addEventListener('click',()=>$('dlg').close());
+$('setCancel').addEventListener('click',()=>$('dlg').close());$('dlg').addEventListener('close',()=>hushCoach());
+$('pVoice').addEventListener('change',()=>{readOut($('pVoice').value).feed(`Hi, I'm ${$('pVoice').selectedOptions[0].text.split(',')[0]}. Let's make today count.`,true)}); // hear it before you choose
 $('setForm').addEventListener('submit',()=>{
   profile={...profile,wake:$('fWake').value||DEF.wake,sleep:$('fSleep').value||DEF.sleep,goal:Math.max(15,+$('fGoal').value||DEF.goal),goals:$('fGoals').value.trim(),interests:$('fInt').value.trim()||DEF.interests};
   REM.forEach(k=>priv[k]=$(k).checked);
-  priv.coach=$('pCoach').value;priv.model=$('pModel').value;priv.voiceName=$('pVoiceName').value;
+  priv.coach=$('pCoach').value;priv.model=$('pModel').value;priv.voice=$('pVoice').value;
   if(REM.some(k=>priv[k])&&window.Notification&&Notification.permission==='default')Notification.requestPermission();
   save();applyLocal();render();
 });
@@ -681,14 +706,14 @@ function applyLocal(){
   const off=priv.coach==='off';
   document.querySelectorAll('#asks button,#btnSend,#btnMic,#chatIn').forEach(b=>b.disabled=off);
   $('chatIn').placeholder=off?'The coach is turned off. You can turn it on in Settings.':"What's in your way today?";
-  $('btnMic').hidden=!status.voice;
+  $('btnMic').hidden=!status.voice;$('btnRead').hidden=$('voiceRow').hidden=!status.read;
   $('micNote').textContent='';
 }
 let missed=false; // one unanswered question doesn't mean that the local AI is gone: ask again before saying so
 async function refreshStatus(){
   let s;try{s=await (await fetch('/api/status')).json()}catch(e){return}
   if(coachReady&&!s.ollama&&!missed){missed=true;setTimeout(refreshStatus,5000);return}
-  missed=false;status=s;if(loaded)applyLocal();
+  missed=false;status=s;if(loaded){applyLocal();if(view==='coach')warmCoach()}
 }
 /* a hint in the lower right corner, once after a session: five seconds, and never again if you say so.
    It waits while the pointer or the focus is on it */
@@ -814,7 +839,7 @@ function renderRiver(d){
 
 /* ---------- sound (sounds.js). Some of the sliders also change the lake ---------- */
 let master=null,scape=null;const vol=Object.fromEntries(SOUNDS.map(s=>[s[0],0]));
-const duck=on=>{if(master)master.gain.setTargetAtTime(on?.22:.8,actx.currentTime,on?.25:1.2)}; // quieter while victory music plays
+const duck=(on,to=.22)=>{if(master)master.gain.setTargetAtTime(on?to:.8,actx.currentTime,on?.25:1.2)}; // quieter while victory music plays, silent during a video
 function sounds(){if(master)return;actx=actx||new AudioContext();master=actx.createGain();master.gain.value=.8;master.connect(actx.destination);scape=soundscape(actx,master)}
 $('mix').innerHTML=SOUNDS.map(([k,name,pic])=>`<label><span class="tube" style="--v:0"><i></i>${ic(pic)}<input type="range" min="0" max="100" value="0" data-c="${k}" aria-label="${name}"></span>${name}</label>`).join('');
 function mixer(k,v){
@@ -907,8 +932,8 @@ function go(v){
   document.querySelectorAll('.stage').forEach(x=>x.hidden=x.dataset.v!==v);
   document.querySelectorAll('#dock a').forEach(a=>a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   for(const s of panels){s.hidden=!shown[v].includes(s.dataset.p);s.inert=false;s.classList.remove('in','out')} // each page keeps the panels you opened on it
-  spread=shown[v].includes('tasks');renderTasks(day());lay();
-  if(v==='coach')$('log').scrollTop=1e9;placeLamps();paint();
+  spread=shown[v].includes('tasks');renderTasks(day());lay();screenOn();
+  if(v==='coach'){$('log').scrollTop=1e9;warmCoach()}if(v==='break')getNews();placeLamps();paint();
 }
 const route=()=>{const v=location.hash.slice(1);go(['today','coach','break','progress'].includes(v)?v:'today')};
 addEventListener('hashchange',route);
@@ -918,11 +943,11 @@ function panel(id,on=!shown[view].includes(id)){
   if(on){
     openers[id]=document.activeElement;l.push(id);s.hidden=s.inert=false;s.classList.remove('out');lay();s.querySelector('.parts').scrollTop=0;s.scrollIntoView({block:'nearest'});s.classList.add('in');
     (id==='thoughts'?$('parkIn'):id==='tasks'&&!day().tasks.length?$('taskIn'):s).focus({preventScroll:true});
-    if(id==='review')writeReview();
+    if(id==='review')writeReview();if(id==='videos'&&!offered.length)offer();
     if(id==='tasks'){const ul=$('taskList');spread=reduce;ul.classList.add('fast');renderTasks(day());void ul.offsetWidth;ul.classList.remove('fast');if(!reduce)setTimeout(()=>{if(shown[view].includes('tasks')){spread=true;renderTasks(day())}},140)}
   }else{
     l.splice(l.indexOf(id),1);if(s.contains(document.activeElement)&&openers[id]?.isConnected)openers[id].focus({preventScroll:true});
-    s.classList.remove('in');if(reduce)s.hidden=true;else{s.inert=true;s.classList.add('out');setTimeout(()=>{if(s.classList.contains('out')){s.classList.remove('out');s.hidden=true}},240)}lay();
+    s.classList.remove('in');if(reduce)s.hidden=true;else{s.inert=true;s.style.setProperty('--h',s.offsetHeight+'px');s.style.setProperty('--mt',getComputedStyle(s).marginTop);s.classList.add('out')}lay();
   }
 }
 const tidy=()=>[...shown[view]].forEach(id=>panel(id,false));
@@ -939,6 +964,7 @@ function rehearse(){
   [...c.querySelectorAll('.task')].forEach((li,i)=>li.style.cssText=`--y:${i*70}px;--k:1;--z:9;opacity:1`);for(const e of c.querySelectorAll('[id]'))e.removeAttribute('id');
   $('app').append(c);setTimeout(()=>c.remove(),500);
 }
+for(const s of panels)s.addEventListener('animationend',e=>{if(e.animationName==='leave'&&s.classList.contains('out')){s.classList.remove('out');s.hidden=true}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-panel],[data-close]');if(b)b.dataset.close?panel(b.dataset.close,false):panel(b.dataset.panel)});
 // icons grow near the pointer. Only the icon does, and never beyond its own place in the bar
 $('dock').addEventListener('pointermove',e=>{if(reduce||e.pointerType==='touch')return;for(const b of $('dock').querySelectorAll('a,button')){const q=b.getBoundingClientRect(),d=Math.abs(e.clientX-q.left-q.width/2);b.style.setProperty('--m',1+.18*Math.max(0,Math.cos(Math.min(1,d/110)*Math.PI/2)))}});

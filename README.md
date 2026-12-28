@@ -1,28 +1,111 @@
 # Steady
 
-A calm, private focus coach for people who keep losing their days: late mornings, late nights, and hours that slip away.
+**A calm focus coach that lives on your laptop.**
 
-Steady keeps you in a gentle routine: wake-up and bedtime check-ins, a focus timer, tasks and habits, a "close the day" ritual that plans tomorrow, and a real celebration when a session is done. The whole window is a lake at dusk: a tree of light grows as you focus, a flower opens for each finished task, and a thought that distracts you becomes a lantern on the water until you let it go. A finished session sets off one of four shows on the lake, each with its own victory music. During a session a quote and some praise stand in the sky, and new ones come every 30 minutes. Every menu is there by name and opens in a place of its own beside the lake, several at a time if you like; at the start all are closed. On breaks there is a breathing lotus in a cove of water lilies, videos and podcasts, stretches, riddles and tiny challenges. The app also has twelve sounds to mix (rain, thunder, a stream, birds, fire, piano, guitar and more), a daily puzzle rotation you can edit, eight small games for breaks, and gentle ways to start when you can't.
+![Steady during a focus session: a tree of light over a lake at dusk, with the task and the timer below it](docs/focus.jpg)
 
-There are two versions here:
+Steady is a Windows app for people who keep losing their days: late mornings, late nights, and hours that slip away. It opens on a quiet lake at dusk. You pick one task and start the timer, and the lake keeps you company until you're done.
 
-| | `steady-local/` (recommended) | `index.html` |
-|---|---|---|
-| Runs | On your Windows PC, as an app in its own window | As a Claude artifact page |
-| Camera and focus watch | MediaPipe face, gaze, sleepy-eyes and phone detection, on your PC | Simple face detection in the browser |
-| Voice typing | Whisper, on your PC | Claude dictation (cloud) |
-| AI coach | Llama 3.2 through Ollama, on your PC, or a built-in offline coach | Claude |
-| Data | A JSON file on your PC, with daily backups | Your Claude account or the browser |
+There is no account and no sign-up. The camera, your voice and everything you write stay on your laptop.
 
-## Get the app
+**Contents:** [Install](#install) · [Your first day](#your-first-day) · [What it can do for you](#what-it-can-do-for-you) · [Two optional extras](#two-optional-extras) · [Privacy](#privacy) · [Help](#help)
 
-It needs a 64-bit Windows 10 or 11, and nothing else: no Node.js, no installer.
+## Install
 
-1. On GitHub choose **Code**, then **Download ZIP**, and extract it (right-click, Extract All). Or clone it: `git clone https://github.com/Pratham9157/steady-focus-coach.git`
+You need Windows 10 or 11 (64-bit), an internet connection for the first start, and about 1.5 GB of free space. Nothing else has to be installed first.
+
+1. On this page choose **Code**, then **Download ZIP**. Right-click the file and choose **Extract All**.
+
+   With git instead: `git clone https://github.com/Pratham9157/steady-focus-coach.git`
 2. Open **Steady.bat** in the folder.
+3. Wait a few minutes. The first start downloads the parts that are too large for GitHub, about 740 MB. This happens only once.
 
-The first start fetches the parts that are too large for GitHub (the window, and the AI models for camera and voice, about 300 MB together) and checks each one. That happens once. Then Steady opens, and puts itself on your desktop and in the Start menu. From then on everything runs on your laptop, also without internet.
+Steady then opens by itself and puts an icon on your desktop and in the Start menu. Use that icon from now on.
 
-Windows may ask about an unknown publisher when you open a file from a ZIP. Choose **Run**, or **More info** and then **Run anyway**. If you would rather look first: `Steady.bat` only starts [steady-local/scripts/setup.ps1](steady-local/scripts/setup.ps1) and the app.
+> **Windows warns about an unknown publisher?** It does that with files from a ZIP. Choose **Run**, or **More info** and then **Run anyway**. If you'd rather look first: `Steady.bat` only starts [setup.ps1](steady-local/scripts/setup.ps1) and then the app.
 
-Camera, microphone and your data never leave the laptop; [steady-local/README.md](steady-local/README.md) says how that is enforced. For the full AI coach, install [Ollama](https://ollama.com) and run `ollama pull llama3.2:3b`. To remove Steady, delete the folder (your data is in it, under `steady-local/data`) and the shortcuts.
+## Your first day
+
+1. **Settings** (top right): set your wake-up time, your bedtime and how many minutes you want to focus each day.
+2. **Tasks**: write down what you want to get done, and click the one you'll begin with.
+3. **Start focus**: choose a length on the ruler above the button and go. Can't face it? Press **Just 2 minutes** instead.
+4. **Break**: rest for 5, 10 or 20 minutes, then go back with one click.
+5. **Close the day** (under Habits): one line about today and three tasks for tomorrow, so the morning starts with a plan.
+
+The bar at the bottom holds every menu. Click a button to open its panel and click it again to close it. You can keep several open at once.
+
+![Planning a session, with the tasks on the left and the sounds on the right](docs/plan.jpg)
+
+## What it can do for you
+
+**Having thoughts while studying?** Park them as lanterns on the lake and carry on. When you're done with a thought, click its lantern and see a little surprise.
+
+**Completed a task?** Tick it off, and keep an eye on the tree.
+
+**Reached the end of a session?** Leave the sound on and don't click away too fast. It isn't the same every time.
+
+**Can't get started?** Two minutes is a real session here, and a short warm-up can carry you into a longer one.
+
+**Too quiet, or too loud around you?** Mix twelve sounds: rain, a stream, birds, a fire, piano, guitar and more.
+
+**Is your phone calling?** Switch on the camera, and Steady reminds you gently when you pick up your phone, look away for long or get sleepy. It speaks up only during a session, and records nothing.
+
+**Not sure where to begin?** Ask the coach to plan your day, get you going, or fix your sleep. You can type or speak, and it can answer out loud.
+
+**Need a break that ends?** There are eight small games, a new puzzle for every break, stretches, riddles, and a breathing flower to follow.
+
+**Want to watch something?** Videos play inside Steady, so you don't end up on YouTube for an hour. It suggests short ones that fit your break, new uploads among them, or you can search for your own. When the video ends, nothing else starts.
+
+**Mornings slipping away?** Check in when you get up and when you go to bed, and watch the times settle.
+
+**Wondering if it's working?** Progress shows your last two weeks, your streak and your badges. Reach your daily goal and see what appears over that day.
+
+The rest is for you to find.
+
+![A break, with a puzzle and the quick games open](docs/break.jpg)
+
+## Two optional extras
+
+Steady works without either of them.
+
+### A smarter coach
+
+The built-in coach works from your own numbers. For real conversations, install a free AI model that runs on your laptop:
+
+1. Install [Ollama](https://ollama.com).
+2. Open a terminal and run `ollama pull llama3.2:3b` (about 2 GB, once).
+
+Steady finds it by itself.
+
+### Search all of YouTube
+
+The search box under **Break → Videos** looks through Steady's own videos right away. To search all of YouTube, add a free key from Google:
+
+1. Open [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com), sign in, create a project if it asks for one, and press **Enable**.
+2. Open [Credentials](https://console.cloud.google.com/apis/credentials), choose **Create credentials**, then **API key**.
+3. In Steady open **Settings → YouTube search** and paste the key.
+
+That gives you 100 searches a day. The key stays on your laptop, so please don't share it. Steady doesn't play music videos, because of copyright. For music there are the piano and the guitar under Sounds.
+
+## Privacy
+
+| | Where it goes |
+|---|---|
+| Camera and microphone | Nowhere. Everything is worked out on your laptop, and nothing is recorded |
+| Tasks, thoughts, habits, sleep, coach chats | A file on your laptop, with daily backups |
+| Videos | They come from YouTube, which sees what you watch and your internet address, as on its own website |
+| Words you search for | To Google, only if you added a key |
+
+After the first start, only the videos need the internet. The details, and how this is enforced, are in [steady-local/README.md](steady-local/README.md).
+
+## Help
+
+- **The first start stopped halfway.** Open `Steady.bat` again. It goes on where it stopped.
+- **The camera stays dark.** In Windows, open Settings → Privacy & security → Camera, and allow desktop apps to use it.
+- **You moved or renamed the folder.** Open `Steady.bat` once. That repairs the icons.
+- **You want a newer version.** With git, run `git pull`. With a ZIP, close Steady, extract the new ZIP and copy your `steady-local/data` folder into it. Then open `Steady.bat`.
+- **You want to remove Steady.** Delete the folder and the two icons. Your data is inside the folder, so save `steady-local/data` first if you want to keep it.
+
+More answers are in [steady-local/README.md](steady-local/README.md#troubleshooting). Something else is wrong? [Open an issue](https://github.com/Pratham9157/steady-focus-coach/issues).
+
+The app is in `steady-local/`. The `index.html` next to it is an older version that ran as a page inside Claude, and you don't need it. Recordings, typefaces and design parts by others are listed in [THIRD-PARTY.md](steady-local/THIRD-PARTY.md).
