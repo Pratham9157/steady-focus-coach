@@ -599,14 +599,15 @@ $('shelf').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.rem
 $('vNext').addEventListener('click',()=>{if(hits)hits.at+=4;offer()});for(const id of ['vTopic','vLen'])$(id).addEventListener('change',()=>{if(hits)hits.at=0;offer()});
 /* the search box. With a key it asks YouTube, without one it looks through Steady's own videos and the new ones. Music is never offered */
 const OFF={key:['YouTube doesn’t accept your key any more.','Change the key'],off:['Your key is not switched on for YouTube Data API v3.','See the steps'],limit:['Your 100 searches for today are used up, so these are Steady’s own.'],net:['YouTube can’t be reached right now, so these are Steady’s own.']};
-function found(text='',ask=''){$('vSay').textContent=text;$('vSay').hidden=!text;$('vKey').textContent=ask;$('vKey').hidden=!ask;$('vTopic').hidden=!!hits}
+const keyName=()=>status.tube?'Change YouTube API key':'Add YouTube API key';
+function found(text='',ask=status.tube?'':keyName()){$('btnKey').textContent=keyName();$('vSay').textContent=text;$('vSay').hidden=!text;$('vKey').textContent=ask;$('vKey').hidden=!ask;$('vTopic').hidden=!!hits}
 async function look(){
   const q=$('vFind').value.trim();if(!q){hits=null;found();offer();return}
   const mine=hits={list:[],at:0},own=find(q,news);found('Searching…');let r={error:'none'};
   if(status.tube)try{r=await(await fetch('/api/search',{method:'POST',body:JSON.stringify({q})})).json()}catch(e){r={error:'net'}}
   if(hits!==mine)return;hits.list=r.error?own:r.list;
-  if(r.music||r.error&&!own.length&&SONGS.test(q))found('Music can’t be played here because of copyright. Piano and guitar are under Sounds.');
-  else if(r.error==='none')found(own.length?'From Steady’s own videos.':'Steady’s own videos have nothing on that.','Search all of YouTube');
+  if(r.music||r.error&&!own.length&&SONGS.test(q))found('Music can’t be played here because of copyright. Piano and guitar are under Sounds.','');
+  else if(r.error==='none')found(own.length?'From Steady’s own videos. A free key searches all of YouTube.':'Steady’s own videos have nothing on that. A free key searches all of YouTube.');
   else if(r.error)found(...OFF[r.error]);
   else found(r.list.length?'':'Nothing found.');
   offer();
@@ -615,11 +616,11 @@ $('vForm').addEventListener('submit',e=>{e.preventDefault();look()});$('vFind').
 function askKey(){$('keyIn').value='';$('keyMsg').textContent='';$('keyDrop').hidden=!status.tube;$('keyDlg').showModal()}
 const sendKey=async key=>{try{return(await(await fetch('/api/key',{method:'PUT',body:JSON.stringify({key})})).json()).error}catch(e){return'net'}};
 for(const id of ['vKey','btnKey'])$(id).addEventListener('click',askKey);$('keyClose').addEventListener('click',()=>$('keyDlg').close());
-$('keyDrop').addEventListener('click',async()=>{if(await sendKey(''))return;status.tube=false;$('keyDlg').close();toast('The key is removed.')});
+$('keyDrop').addEventListener('click',async()=>{if(await sendKey(''))return;status.tube=false;$('keyDlg').close();toast('The key is removed.');if(hits)look();else found()});
 $('keyForm').addEventListener('submit',async e=>{
   e.preventDefault();const key=$('keyIn').value.trim();if(!key)return;$('keyMsg').textContent='Trying it out…';const why=await sendKey(key);
   $('keyMsg').textContent={key:'Google doesn’t know this key. Copy it once more, all of it.',off:'The key is right, but step 1 is missing: press Enable for YouTube Data API v3. It can take a few minutes to work.',net:'Google can’t be reached right now.'}[why]||'';
-  if(why&&why!=='limit')return;status.tube=true;$('keyDlg').close();toast('You can search all of YouTube now.');if(hits)look();
+  if(why&&why!=='limit')return;status.tube=true;$('keyDlg').close();toast('You can search all of YouTube now.');if(hits)look();else found();
 });
 $('shelf').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)showFilm(offered.find(v=>v.id===b.dataset.v))});
 function showFilm(v){
@@ -713,7 +714,7 @@ let missed=false; // one unanswered question doesn't mean that the local AI is g
 async function refreshStatus(){
   let s;try{s=await (await fetch('/api/status')).json()}catch(e){return}
   if(coachReady&&!s.ollama&&!missed){missed=true;setTimeout(refreshStatus,5000);return}
-  missed=false;status=s;if(loaded){applyLocal();if(view==='coach')warmCoach()}
+  missed=false;status=s;if(!hits)found();if(loaded){applyLocal();if(view==='coach')warmCoach()}
 }
 /* a hint in the lower right corner, once after a session: five seconds, and never again if you say so.
    It waits while the pointer or the focus is on it */

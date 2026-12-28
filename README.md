@@ -83,7 +83,7 @@ The search box under **Break → Videos** looks through Steady's own videos righ
 
 1. Open [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com), sign in, create a project if it asks for one, and press **Enable**.
 2. Open [Credentials](https://console.cloud.google.com/apis/credentials), choose **Create credentials**, then **API key**.
-3. In Steady open **Settings → YouTube search** and paste the key.
+3. In Steady open **Break → Videos**, press **Add YouTube API key** and paste the key. The same button is in Settings.
 
 That gives you 100 searches a day. The key stays on your laptop. Treat it like a password. Steady doesn't play music videos, because of copyright. For music there are the piano and the guitar under Sounds.
 

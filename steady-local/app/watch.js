@@ -29,9 +29,10 @@ export function suggest({ topic, min, interests, had, gone, news }) {
   return picks.sort(() => Math.random() - .5);
 }
 // What a search finds without a key: every word has to be in the title, the name or the topic
+const FILLER = new Set('a an the of on in to for and or about with me some any video videos'.split(' ')), single = w => w.length > 3 && !w.endsWith('ss') ? w.replace(/ies$/, 'y').replace(/s$/, '') : w; // "black holes" also finds a black hole
 export function find(q, news) {
-  const words = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  return words.length ? [...news, ...ALL].filter(v => { const all = `${v.title} ${v.by} ${TOPICS[v.topic]}`.toLowerCase(); return words.every(w => all.includes(w)); }) : [];
+  const said = q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), telling = said.filter(w => !FILLER.has(w)), words = telling.length ? telling : said;
+  return words.length ? [...news, ...ALL].filter(v => { const all = `${v.title} ${v.by} ${TOPICS[v.topic]}`.toLowerCase(); return words.every(w => SONGS.test(w) ? all.split(/[^\p{L}\p{N}]+/u).includes(w) : all.includes(w) || all.includes(single(w))); }) : [];
 }
 export const SONGS = /\b(songs?|music|lyrics?|lyrical|remix|karaoke|albums?|playlist)\b/i;
 // The results that fit into the break. When there are fewer than four, longer ones follow, up to 40 minutes

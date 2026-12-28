@@ -162,7 +162,6 @@ export const VIDEOS = {
     ['DbDoBzGY3vo', 360, 'Breathing exercise with guided meditation', 'Take a Deep Breath'],
     ['LiUnFJ8P4gM', 633, '4-7-8 breathing', 'Hands-On Meditation'],
     ['VpHz8Mb13_Y', 338, 'Five-minute meditation', 'Lavendaire'],
-    ['koRbYQyPU0U', 618, 'Ten minutes of meditation music', 'The Calm Mind Channel'],
   ],
   fun: [
     ['WhWc3b3KhnY', 465, 'Spring, an animated short', 'Blender Studio'],
