@@ -14,7 +14,7 @@ There is no account and no sign-up. The camera, your voice, your tasks and your 
 
 You need Windows 10 or 11 (64-bit), an internet connection for the first start, and about 1.5 GB of free space. Nothing else has to be installed first.
 
-1. On this page choose **Code**, then **Download ZIP**. Right-click the file and choose **Extract All**.
+1. **[Download Steady.zip](https://github.com/Pratham9157/steady-focus-coach/releases/latest/download/Steady.zip)** (about 30 MB). Right-click the file and choose **Extract All**.
 
    With git instead: `git clone https://github.com/Pratham9157/steady-focus-coach.git`
 2. Open **Steady.bat** in the folder.
